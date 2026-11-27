@@ -1,4 +1,4 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
 import type { Severity } from "../../../src/utils/quota-bar";
 
 export type BarStyle = "filled-used" | "filled-remaining";
@@ -12,7 +12,7 @@ export type BarStyle = "filled-used" | "filled-remaining";
 export function renderProgressBar(
   percent: number,
   width: number,
-  theme: Theme,
+  theme: ExtensionTheme,
   severity: Severity,
   style: BarStyle = "filled-remaining",
 ): string {

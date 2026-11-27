@@ -9,7 +9,7 @@ const NEURALWATT_CONTEXT_OVERFLOW_PATTERN =
   /request exceeds model'?s maximum context length/i;
 
 /**
- * Normalize Neuralwatt context overflow errors so Pi's native overflow
+ * Normalize Neuralwatt context overflow errors so OMP's native overflow
  * compaction path can detect them and perform compact-and-retry.
  */
 export function normalizeNeuralwattContextOverflowError<

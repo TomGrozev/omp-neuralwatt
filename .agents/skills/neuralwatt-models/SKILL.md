@@ -1,13 +1,14 @@
 ---
 name: neuralwatt-models
-description: Update the offline fallback model table for the pi-neuralwatt extension. Use when adding or refreshing entries in extensions/provider/models/public-models.ts, checking Neuralwatt model availability, or syncing the fallback with the live Neuralwatt API.
+description: Update the offline fallback model table for the OMP-only pi-neuralwatt extension. Use when adding or refreshing entries in extensions/provider/models/public-models.ts, checking Neuralwatt model availability, or syncing the fallback with the live Neuralwatt API.
 ---
 
 # Update Neuralwatt fallback models
 
 Keep `extensions/provider/models/public-models.ts` in sync with the live
 Neuralwatt API. This file is the offline fallback for first start; the live
-catalog is built from the API at runtime by `extensions/provider/models/catalog.ts`.
+catalog is fetched from the API at runtime by `fetchDynamicModels` in
+`extensions/provider/omp.ts`, with `catalog.ts` building the fallback.
 
 `public-models.ts` is a declarative family/variant table. Each family holds
 shared pricing, modalities, and `reasoningMetadata`; each variant (`-fast`,
@@ -28,7 +29,9 @@ Do not start by asking which model to update. First detect drift, then update wh
 3. Check Neuralwatt portal pages for pricing and capabilities when model additions or pricing/capability changes are needed.
 4. Reconcile the differences.
 5. Edit `extensions/provider/models/public-models.ts`.
-6. Run the relevant tests.
+6. Run `pnpm check:models`, `pnpm test`, `pnpm typecheck`, and `pnpm lint`
+   (`pnpm test` is deterministic and never touches the network; the live-API
+   comparison is `pnpm check:models`).
 7. Create a changeset when model metadata changed.
 8. Commit only the relevant files.
 
@@ -122,8 +125,8 @@ From `metadata.pricing`:
 From `metadata.capabilities`:
 - `vision` -> `input` (true = `["text", "image"]`, false = `["text"]`)
 - `reasoning` -> `reasoning`
-- `reasoning.supported_efforts` + `reasoning.mandatory` -> the Pi `thinkingLevelMap` via `buildThinkingLevelMap` (identity, no aliasing)
-- `reasoning.effort_aliases` -> also snapshot it: the anthropic-messages surface map (`buildAnthropicThinkingLevelMap`) resolves unsupported Pi levels through aliases onto native vLLM efforts
+- `reasoning.supported_efforts` + `reasoning.mandatory` -> the OMP `thinkingLevelMap` via `buildThinkingLevelMap` (identity, no aliasing)
+- `reasoning.effort_aliases` -> also snapshot it: the anthropic-messages surface map (`buildAnthropicThinkingLevelMap`) resolves unsupported OMP levels through aliases onto native vLLM efforts
 - `developer_role` -> confirm `supportsDeveloperRole: false`
 
 From `metadata.limits`:
@@ -160,7 +163,7 @@ model, omit `reasoningMetadata` so the helper falls back to a high-only map with
 
 - Start from test failures, but update all clearly stale entries you find in the same pass.
 - Add new models when the Neuralwatt endpoint exposes them and they fit the existing provider scope.
-- Remove models only when they are truly gone from Neuralwatt, not because of a temporary fetch issue.
+- Remove models only when they are gone from Neuralwatt for good, not because of a temporary fetch issue.
 - Set `contextWindow` from `max_model_len` on the Neuralwatt endpoint.
 - Keep pricing from the portal or existing pricing when the portal has not changed.
 - Set `maxTokens` to `metadata.limits.max_output_tokens ?? max_model_len`. Use `resolveMaxTokens` in `extensions/provider/models/build.ts`.
@@ -264,7 +267,5 @@ Use these exact paths in this repo:
 - `extensions/provider/models/public-models.ts`
 - `extensions/provider/models/catalog.ts`
 - `extensions/provider/models/build.ts`
-- `extensions/provider/models/refresh.ts`
-- `extensions/provider/models/refresh.test.ts`
 - `extensions/provider/models.test.ts` (deterministic invariant + derivation tests)
 - `scripts/check-models.ts` (live-API drift check, run on a schedule)

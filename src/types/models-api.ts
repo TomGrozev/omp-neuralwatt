@@ -25,7 +25,7 @@ export interface NeuralwattApiModelCapabilities {
 }
 
 /**
- * Reasoning effort values Neuralwatt accepts on the wire. Mirrors Pi's
+ * Reasoning effort values Neuralwatt accepts on the wire. Mirrors OMP's
  * `ModelThinkingLevel` (minus `off`, which the API spells `"none"`).
  */
 export type NeuralwattReasoningEffort =
@@ -49,11 +49,11 @@ export interface NeuralwattApiModelReasoning {
   default_enabled: boolean;
   /** Whether reasoning cannot be turned off. Forces `off: null` in the map. */
   mandatory: boolean;
-  /** Efforts the model truly supports; drives the Pi thinking level map. */
+  /** Efforts the model truly supports; drives the OMP thinking level map. */
   supported_efforts: NeuralwattReasoningEffort[];
   /** Efforts the API accepts but aliases onto a supported one. Not consumed. */
   accepted_efforts?: NeuralwattReasoningEffort[];
-  /** Server-side default. Not consumed; Pi has no default-reasoning field. */
+  /** Server-side default. Not consumed; OMP has no default-reasoning field. */
   default_effort: NeuralwattReasoningEffort;
   /**
    * Wire-level aliases from accepted to supported efforts. Consumed by the

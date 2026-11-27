@@ -1,26 +1,26 @@
-import type { TranscriptContext } from "@earendil-works/pi-ai";
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { Api, Context, FetchImpl, Model } from "@oh-my-pi/pi-ai";
+import type {
+  ExtensionAPI,
+  ProviderConfig,
+  ProviderModelConfig,
+} from "@oh-my-pi/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import { NEURALWATT_API_BASE_URL } from "../../src/config/defaults";
 import { NEURALWATT_BASE_URL } from "./constants";
-import {
-  NEURALWATT_SYSTEM_ONE_API,
-  type NeuralwattClassifierModel,
-} from "./models/build";
+import type { NeuralwattClassifierModel } from "./models/build";
 import type { NeuralwattModel } from "./models/catalog";
 import { registerNeuralwattProviderForOmp } from "./omp";
 
-// omp's materializer replaces every model's own baseUrl with the provider
+// OMP's materializer replaces every model's own baseUrl with the provider
 // baseUrl, so the provider config root is what every surface actually sees.
 // The judge client appends `/v1/systemone` and the parent Anthropic SDK appends
 // `/v1/messages`; both need the origin root, while the OpenAI SDK appends
 // `/chat/completions` and so needs the `/v1` root.
 const ORIGIN_ROOT = NEURALWATT_API_BASE_URL.replace(/\/v1\/?$/, "");
 
-const transcript: TranscriptContext = normalizeContext({
+const transcript: Context = {
   messages: [{ role: "user", content: "hi", timestamp: 0 }],
-});
+};
 
 const chatModel: NeuralwattModel = {
   id: "nw/chat",
@@ -34,39 +34,21 @@ const chatModel: NeuralwattModel = {
 
 const classifierModel: NeuralwattClassifierModel = {
   type: "classifier",
-  api: NEURALWATT_SYSTEM_ONE_API,
   id: "clef-flash",
   name: "Clef Flash",
   input: ["text"],
   cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 128_000,
+  maxTokens: 128_000,
 };
-
-interface CapturedModel {
-  id?: string;
-  api?: string;
-  kind?: string;
-  baseUrl?: string;
-}
-
-interface CapturedConfig {
-  api?: string;
-  baseUrl?: string;
-  models?: CapturedModel[];
-  streamSimple?: (
-    model: CapturedModel,
-    context: TranscriptContext,
-    options?: { apiKey?: string; fetch?: typeof fetch },
-  ) => AsyncIterable<unknown>;
-}
 
 interface CapturedRegistration {
   name: string;
-  config: CapturedConfig;
+  config: ProviderConfig;
 }
 
 /**
- * Registers the omp provider against a stub host and returns the config omp
+ * Registers the OMP provider against a stub host and returns the config OMP
  * would receive. Only `registerProvider` is touched, so the cast is unchecked.
  */
 function register(
@@ -74,7 +56,7 @@ function register(
 ): CapturedRegistration {
   let captured: CapturedRegistration | undefined;
   const pi = {
-    registerProvider(name: string, config: CapturedConfig) {
+    registerProvider(name: string, config: ProviderConfig) {
       captured = { name, config };
     },
   } as unknown as ExtensionAPI;
@@ -93,20 +75,26 @@ function register(
 }
 
 /**
- * Mirrors omp's model materializer (`resolveProviderBaseUrl`): a provider-level
+ * Mirrors OMP's model materializer (`resolveProviderBaseUrl`): a provider-level
  * `baseUrl` replaces each model's own unless the model's api is exempted
  * through `baseUrlApis`. A runtime `registerProvider` cannot supply
- * `baseUrlApis`, so the provider baseUrl wins outright — the behaviour every
- * assertion below is written against.
+ * `baseUrlApis`, so the provider baseUrl wins outright.
  */
 function materialize(
-  config: CapturedConfig,
-  model: CapturedModel,
-): CapturedModel {
-  return { ...model, baseUrl: config.baseUrl ?? model.baseUrl };
+  config: ProviderConfig,
+  model: ProviderModelConfig,
+): Model<Api> {
+  return {
+    ...model,
+    api: model.api as Api,
+    provider: "neuralwatt",
+    baseUrl: config.baseUrl ?? "",
+    reasoning: model.reasoning ?? false,
+    identity: { class: "unknown" },
+  } as Model<Api>;
 }
 
-function urlOf(input: RequestInfo | URL): string {
+function urlOf(input: string | URL | Request): string {
   return typeof input === "string"
     ? input
     : input instanceof URL
@@ -114,7 +102,7 @@ function urlOf(input: RequestInfo | URL): string {
       : input.url;
 }
 
-/** A 200 SSE body — enough for the SDK to dispatch the request and read it. */
+/** A 200 SSE body: enough for the SDK to dispatch the request and read it. */
 function sseResponse(events: string[]): Response {
   return new Response(`${events.join("\n\n")}\n\n`, {
     status: 200,
@@ -193,16 +181,13 @@ async function chatRequestUrl(
   const chat = config.models?.find((model) => model.id === "nw/chat");
   if (!chat || !config.streamSimple) throw new Error("chat model missing");
 
-  // omp hands the custom-api stream the materialized model: the provider
-  // baseUrl has already replaced the model's own.
   const materialized = materialize(config, chat);
-
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+  const fetchMock = vi.fn(async (_input: string | URL | Request) =>
     CHAT_BODIES[api](),
   );
   const stream = config.streamSimple(materialized, transcript, {
     apiKey: "test-key",
-    fetch: fetchMock as unknown as typeof fetch,
+    fetch: fetchMock as unknown as FetchImpl,
   });
   // Drain so the SDK actually completes the dispatch.
   for await (const _event of stream) {
@@ -211,21 +196,39 @@ async function chatRequestUrl(
 
   const call = fetchMock.mock.calls[0];
   if (!call) throw new Error("chat request was not dispatched");
-  return urlOf(call[0] as RequestInfo | URL);
+  return urlOf(call[0]);
 }
 
 describe("registerNeuralwattProviderForOmp", () => {
-  it("sets the provider baseUrl to the origin root omp forces onto every model", () => {
+  it("sets the provider baseUrl to the origin root OMP forces onto every model", () => {
     const { config } = register("openai-completions");
     expect(config.baseUrl).toBe(ORIGIN_ROOT);
   });
 
-  it("stamps the judge model so omp posts to <origin>/v1/systemone", () => {
+  it("stamps chat models onto the provider-scoped custom api", () => {
+    for (const api of ["openai-completions", "anthropic-messages"] as const) {
+      const { config } = register(api);
+      const chat = config.models?.find((model) => model.id === "nw/chat");
+      expect(chat?.api).toBe(`neuralwatt-${api}`);
+    }
+  });
+
+  it("stamps the judge model for OMP's typesafe runner", () => {
     const { config } = register("openai-completions");
     const judge = config.models?.find((model) => model.kind === "judge");
     expect(judge).toBeDefined();
-    const effective = materialize(config, judge as CapturedModel).baseUrl;
-    // Never the `/v1` root: omp's judge client appends `/v1` itself, so `/v1`
+    expect(judge?.api).toBe("typesafe");
+    expect(judge?.reasoning).toBe(false);
+    expect(typeof judge?.maxTokens).toBe("number");
+    expect(judge?.maxTokens).toBe(classifierModel.contextWindow);
+    // Internal markers and OMP-materialized fields must not leak.
+    expect("type" in (judge ?? {})).toBe(false);
+    expect("baseUrl" in (judge ?? {})).toBe(false);
+    expect("provider" in (judge ?? {})).toBe(false);
+    expect("supportsTools" in (judge ?? {})).toBe(false);
+
+    const effective = materialize(config, judge as ProviderModelConfig).baseUrl;
+    // Never the `/v1` root: OMP's judge client appends `/v1` itself, so `/v1`
     // here would post to `…/v1/v1/systemone` (404).
     expect(effective).toBe(ORIGIN_ROOT);
     expect(`${effective}/v1/systemone`).toBe(

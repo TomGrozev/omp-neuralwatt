@@ -61,7 +61,7 @@ describe("Neuralwatt models", () => {
 
     for (const model of reasoningModels) {
       expect(model.thinkingLevelMap, model.id).toBeDefined();
-      // Every key must be explicit: Pi treats absence (undefined) as enabled
+      // Every key must be explicit: OMP treats absence (undefined) as enabled
       // for non-xhigh/max levels, so a derived map must never leave holes.
       for (const level of allLevels) {
         expect(model.thinkingLevelMap, `${model.id}.${level}`).toHaveProperty(
@@ -73,6 +73,56 @@ describe("Neuralwatt models", () => {
 });
 
 describe("buildNeuralwattProviderModelsFromApi", () => {
+  it("gives classifier models a numeric maxTokens so OMP can register them", () => {
+    const models = buildNeuralwattProviderModelsFromApi([
+      {
+        id: "judge-7b",
+        object: "model",
+        created: 1234567890,
+        owned_by: "neuralwatt",
+        max_model_len: 8192,
+        metadata: {
+          display_name: "Judge 7B",
+          description: null,
+          provider: "neuralwatt",
+          huggingface_id: null,
+          pricing: {
+            input_per_million: 1,
+            output_per_million: 2,
+            cached_input_per_million: null,
+            cached_output_per_million: null,
+            currency: "USD",
+            pricing_tbd: false,
+          },
+          capabilities: {
+            tools: false,
+            json_mode: true,
+            vision: false,
+            reasoning: false,
+            reasoning_effort: false,
+            streaming: true,
+            system_role: true,
+            developer_role: false,
+            task: "decision",
+          },
+          limits: {
+            max_context_length: 8192,
+            max_output_tokens: null,
+            max_images: null,
+          },
+          deprecated: false,
+          deprecated_message: null,
+        },
+      },
+    ]);
+
+    const classifier = models.find((m) => m.id === "judge-7b");
+    expect(classifier).toMatchObject({ type: "classifier", maxTokens: 8192 });
+    expect(classifier?.maxTokens).toBeLessThanOrEqual(
+      classifier?.contextWindow ?? 0,
+    );
+  });
+
   it("should exclude embeddings models and never emit maxTokens: 0", () => {
     // Fixture: API-shaped payload with an embeddings model and a chat model
     const apiModels = [

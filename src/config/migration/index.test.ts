@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigLoader } from "@aliou/pi-utils-settings";
 import { afterEach, describe, expect, it } from "vitest";
 import packageJson from "../../../package.json";
 import { DEFAULT_CONFIG } from "../defaults";
+import { ConfigLoader } from "../loader";
 import type { NeuralwattConfig, ResolvedNeuralwattConfig } from "../types";
 import {
   backupConfig,
@@ -180,7 +180,7 @@ describe("flatToNestedConfigMigration", () => {
     const cwd = process.cwd();
     const dir = await mkdtemp(join(tmpdir(), "neuralwatt-loader-"));
     tempDirs.push(dir);
-    const configDir = join(dir, ".pi/extensions");
+    const configDir = join(dir, ".omp/extensions");
     await mkdir(configDir, { recursive: true });
     await writeFile(
       join(configDir, "neuralwatt.json"),

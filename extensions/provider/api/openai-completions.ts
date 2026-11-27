@@ -1,10 +1,13 @@
-import type { StreamOptions } from "@earendil-works/pi-ai";
-import { stream, streamSimple } from "@earendil-works/pi-ai/compat";
-import { configuredApiBaseUrl } from "../../../src/config/loader";
-import {
-  NEURALWATT_PROVIDER_ID,
-  NEURALWATT_REQUEST_HEADERS,
-} from "../constants";
+import type {
+  Effort,
+  OpenAICompat,
+  StreamOptions,
+  ThinkingConfig,
+} from "@oh-my-pi/pi-ai";
+import { stream, streamSimple } from "@oh-my-pi/pi-ai";
+import type { ProviderModelConfig } from "@oh-my-pi/pi-coding-agent";
+import { NEURALWATT_REQUEST_HEADERS } from "../constants";
+import type { ThinkingLevelMap } from "../models/build";
 import type { NeuralwattChatModel } from "../models/catalog";
 import type { AnyStreamSimple } from "../stream-simple";
 import type { NeuralwattApiHandler } from "./types";
@@ -14,9 +17,33 @@ type OpenAiCompletionsBody = {
   [key: string]: unknown;
 };
 
+/** OMP effort order, least to most intensive. `off` is not an effort. */
+const OMP_EFFORTS = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+
 /**
- * Neuralwatt streams chain-of-thought in the `reasoning` field, and pi-ai
- * replays prior thinking under the field name it recorded from the stream —
+ * OMP carries thinking capability on the model, not a pi level map. Only the
+ * levels the model actually serves become efforts; `off` rides
+ * `compat.reasoningDisableMode` instead.
+ */
+export function thinkingFromLevelMap(
+  map: ThinkingLevelMap | undefined,
+): ThinkingConfig | undefined {
+  if (!map) return undefined;
+  const efforts = OMP_EFFORTS.filter((level) => map[level] !== null);
+  if (efforts.length === 0) return undefined;
+  return { mode: "effort", efforts: efforts as unknown as Effort[] };
+}
+
+/**
+ * Neuralwatt streams chain-of-thought in the `reasoning` field, and OMP's pi-ai
+ * replays prior thinking under the field name it recorded from the stream,
  * also `reasoning`. The served chat templates only render `reasoning_content`
  * (verified against the Kimi K3 template), so replayed thinking never reaches
  * the model. Rename the replayed field on the wire. This is a move, not a
@@ -60,21 +87,41 @@ export function createOpenAiCompletionsApi(options?: {
   });
 
   return {
-    stampModels: (models: NeuralwattChatModel[]) =>
+    stampModels: (models: NeuralwattChatModel[]): ProviderModelConfig[] =>
       models.map((model) => {
-        const { reasoningContract: _reasoningContract, ...compiled } = model;
+        const {
+          reasoningContract: _reasoningContract,
+          thinkingLevelMap,
+          ...compiled
+        } = model;
+        const thinking = thinkingFromLevelMap(thinkingLevelMap);
+        // A model-specific override wins: Qwen turns reasoning off through
+        // its chat-template kwargs, not `reasoning_effort`.
+        const modelCompat = model.compat as OpenAICompat | undefined;
+        const compat: OpenAICompat = {
+          ...modelCompat,
+          // Neuralwatt's chat templates rebuild prior thinking from the
+          // replayed field; the payload injector renames it to
+          // `reasoning_content` on the wire.
+          replayReasoningContent: true,
+          ...(thinkingLevelMap?.off === "none" &&
+          modelCompat?.reasoningDisableMode === undefined
+            ? { reasoningDisableMode: "none-effort" as const }
+            : {}),
+        };
+
         return {
           ...compiled,
-          api: "openai-completions" as const,
-          provider: NEURALWATT_PROVIDER_ID,
-          baseUrl: model.baseUrl ?? configuredApiBaseUrl(),
+          api: "openai-completions",
           headers: NEURALWATT_REQUEST_HEADERS,
+          compat,
+          ...(thinking ? { thinking } : {}),
         };
       }),
     stream: (model, context, streamOptions) =>
-      stream(model, context, withReasoningReplay(streamOptions) as never),
+      stream(model, context, withReasoningReplay(streamOptions)),
     streamSimple: (model, context, simpleOptions) =>
-      ((options?.streamSimple ?? streamSimple) as AnyStreamSimple)(
+      (options?.streamSimple ?? streamSimple)(
         model,
         context,
         withReasoningReplay(simpleOptions),

@@ -1,29 +1,27 @@
-// Neuralwatt is OpenAI-compatible, but the OpenAI SDK throws on non-2xx
-// responses before Pi's after_provider_response hook can see the raw headers.
-// We inject a per-request `options.fetch` wrapper so 429
-// rate-limit headers can be captured before the SDK turns them into a generic
-// error, and tee successful SSE bodies for live quota comments, while still
-// delegating normal streaming behavior to Pi's provider implementation.
+// Neuralwatt is OpenAI-compatible, but the provider SDK throws on non-2xx
+// responses before the host can inspect them. This wrapper injects a
+// per-request `options.fetch` so 429 rate-limit headers are captured before
+// the SDK turns them into a generic error, successful SSE bodies are teed for
+// live quota comments, and error bodies are rewritten on the wire. Normal
+// streaming behavior still delegates to OMP's provider implementation.
 // `globalThis.fetch` is never touched.
 //
-// The wrapper also carries the omp-only enhancements requested through
-// `transport`. omp has no `before_provider_headers` hook, so the conversation-id
-// header is stamped here from the `options.sessionId` omp passes; and omp throws
-// on a non-ok response before any response hook runs and ignores `message_end`
-// return values, so 429 / context-overflow error bodies are rewritten here
-// before omp's SDK parses them. Both are off on pi, which keeps its
-// `before_provider_headers` and `message_end` paths unchanged.
+// OMP has no `before_provider_headers` hook and ignores `message_end` return
+// values, so the conversation-id header is stamped here from the
+// `options.sessionId` OMP passes, and 429 / context-overflow error bodies are
+// rewritten before OMP's SDK parses them.
 //
 // The SSE tee used for live quota comments is inspired by:
 // https://github.com/monotykamary/pi-neuralwatt-provider
 
 import type {
+  Api,
   AssistantMessageEventStream,
-  FetchFunction,
+  Context,
+  FetchImpl,
   Model,
   SimpleStreamOptions,
-  TranscriptContext,
-} from "@earendil-works/pi-ai";
+} from "@oh-my-pi/pi-ai";
 import { configuredApiBaseUrl } from "../../src/config/loader";
 import { normalizeNeuralwattContextOverflowError } from "./context-overflow";
 import {
@@ -34,36 +32,14 @@ import {
 import { readQuotaCommentsFromTee } from "./sse-quotas";
 
 export type AnyStreamSimple = (
-  model: Model<string>,
-  context: TranscriptContext,
+  model: Model<Api>,
+  context: Context,
   options?: SimpleStreamOptions,
 ) => AssistantMessageEventStream;
 
 export interface NeuralwattStreamCallbacks {
   onSseQuota: (line: string) => void;
   onRateLimit: (info: NeuralwattRateLimitInfo | undefined) => void;
-}
-
-/**
- * omp-only per-request behaviour, opted into by the omp registration
- * (`omp.ts`). The pi registration never sets these, so the pi path keeps the
- * behaviour it had before: the header arrives through
- * `before_provider_headers` and errors are rewritten in `message_end`.
- */
-export interface NeuralwattStreamTransportOptions {
-  /**
-   * Stamp the `options.sessionId` omp passes as `X-NW-Conversation-ID` on every
-   * Neuralwatt request. pi sends the header through `before_provider_headers`
-   * instead, so this must stay off there to avoid a double send.
-   */
-  conversationIdHeader?: boolean;
-  /**
-   * Rewrite the message inside a non-ok error body — 429 rate-limit details
-   * from the response headers, and the `context_length_exceeded:` prefix omp's
-   * overflow detection looks for — before the transport parses it. pi rewrites
-   * these on the assistant message in `message_end` instead.
-   */
-  rewriteErrorBody?: boolean;
 }
 
 function headersToRecord(headers: Headers): Record<string, string> {
@@ -75,7 +51,7 @@ function headersToRecord(headers: Headers): Record<string, string> {
 }
 
 function isProviderStreamUrl(
-  input: RequestInfo | URL,
+  input: string | URL | Request,
   providerOrigin: string,
 ): boolean {
   const rawUrl =
@@ -142,7 +118,7 @@ function readErrorMessage(text: string): string | undefined {
 /**
  * Replace the error message in an envelope, preserving every other field
  * (including a machine `code`). Returns `undefined` when the original body
- * carried no JSON object — the caller then writes a fresh envelope.
+ * carried no JSON object: the caller then writes a fresh envelope.
  */
 function rewriteErrorEnvelope(
   text: string,
@@ -178,8 +154,8 @@ function rateLimitMessage(response: Response): string {
     },
     info,
   );
-  // omp's transports prefix the HTTP status onto the body message, so drop the
-  // formatter's leading "429 " to surface the same text pi shows.
+  // OMP's transports prefix the HTTP status onto the body message, so drop the
+  // formatter's leading "429 " to surface the canonical text.
   return normalized.errorMessage?.replace(/^429 /, "") ?? "";
 }
 
@@ -216,28 +192,23 @@ async function rewriteErrorResponse(response: Response): Promise<Response> {
 export function wrapNeuralwattStreamSimple(
   base: AnyStreamSimple,
   callbacks: NeuralwattStreamCallbacks,
-  transport: NeuralwattStreamTransportOptions = {},
 ): AnyStreamSimple {
   return (model, context, options = {}) => {
     const providerOrigin = new URL(model.baseUrl ?? configuredApiBaseUrl())
       .origin;
     const callerFetch = options.fetch;
 
-    const neuralwattFetch: FetchFunction = async (input, init) => {
-      const providerRequest = isProviderStreamUrl(input, providerOrigin);
-      const requestInit =
-        providerRequest && transport.conversationIdHeader
-          ? withConversationIdHeader(init, options.sessionId)
-          : init;
+    const neuralwattFetch: FetchImpl = async (input, init) => {
+      if (!isProviderStreamUrl(input, providerOrigin)) {
+        return (callerFetch ?? globalThis.fetch)(input, init);
+      }
 
       // Chain onto a caller-provided fetch when present; otherwise resolve
       // the global at request time so late host/test overrides still apply.
       const response = await (callerFetch ?? globalThis.fetch)(
         input,
-        requestInit,
+        withConversationIdHeader(init, options.sessionId),
       );
-
-      if (!providerRequest) return response;
 
       if (response.status === 429) {
         callbacks.onRateLimit(
@@ -245,11 +216,7 @@ export function wrapNeuralwattStreamSimple(
         );
       }
 
-      if (transport.rewriteErrorBody && !response.ok) {
-        return rewriteErrorResponse(response);
-      }
-
-      if (response.status === 429) return response;
+      if (!response.ok) return rewriteErrorResponse(response);
 
       if (response.ok && response.body) {
         const [sdkBody, quotaBody] = response.body.tee();

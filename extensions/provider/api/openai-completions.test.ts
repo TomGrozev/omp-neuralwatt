@@ -1,16 +1,13 @@
 import type {
   AssistantMessage,
+  Context,
   Model,
+  OpenAICompat,
   SimpleStreamOptions,
-} from "@earendil-works/pi-ai";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+} from "@oh-my-pi/pi-ai";
+import { createAssistantMessageEventStream } from "@oh-my-pi/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  NEURALWATT_BASE_URL,
-  NEURALWATT_PROVIDER_ID,
-  NEURALWATT_REQUEST_HEADERS,
-} from "../constants";
+import { NEURALWATT_REQUEST_HEADERS } from "../constants";
 import type { NeuralwattChatModel } from "../models/catalog";
 import { NEURALWATT_MODELS } from "../models/public-models";
 import type { AnyStreamSimple } from "../stream-simple";
@@ -31,7 +28,7 @@ const reasoningModel: NeuralwattChatModel = {
   id: "nw/reasoning",
   reasoning: true,
   thinkingLevelMap: {
-    off: null,
+    off: "none",
     minimal: null,
     low: "low",
     medium: null,
@@ -40,8 +37,8 @@ const reasoningModel: NeuralwattChatModel = {
     max: "max",
   },
   reasoningContract: {
-    supported_efforts: ["max", "high", "low"],
-    mandatory: true,
+    supported_efforts: ["max", "high", "low", "none"],
+    mandatory: false,
   },
 };
 
@@ -51,14 +48,46 @@ describe("stamping", () => {
     reasoningModel,
   ]);
 
-  it("stamps api, baseUrl, and headers, dropping the retained contract", () => {
+  it("stamps api and headers, dropping internal reasoning metadata", () => {
     for (const model of stamped) {
       expect(model.api).toBe("openai-completions");
-      expect(model.provider).toBe(NEURALWATT_PROVIDER_ID);
-      expect(model.baseUrl).toBe(NEURALWATT_BASE_URL);
       expect(model.headers).toEqual(NEURALWATT_REQUEST_HEADERS);
       expect("reasoningContract" in model).toBe(false);
+      expect("thinkingLevelMap" in model).toBe(false);
     }
+  });
+
+  it("derives OMP thinking in least-to-most effort order", () => {
+    expect(stamped[0].thinking).toBeUndefined();
+    expect(stamped[1].thinking).toEqual({
+      mode: "effort",
+      efforts: ["low", "high", "max"],
+    });
+  });
+
+  it("encodes reasoning off as none-effort when the model allows it", () => {
+    const withOff = stamped[1]?.compat as OpenAICompat | undefined;
+    const withoutOff = stamped[0]?.compat as OpenAICompat | undefined;
+    expect(withOff?.reasoningDisableMode).toBe("none-effort");
+    // No off entry: OMP's default disable mode stays untouched.
+    expect(withoutOff?.reasoningDisableMode).toBeUndefined();
+  });
+
+  it("keeps a model-specific disable override", () => {
+    const [model] = createOpenAiCompletionsApi().stampModels([
+      {
+        ...reasoningModel,
+        compat: {
+          supportsDeveloperRole: false,
+          maxTokensField: "max_tokens",
+          thinkingFormat: "qwen-chat-template",
+          reasoningDisableMode: "qwen-template-false",
+        },
+      },
+    ]);
+    const compat = model?.compat as OpenAICompat | undefined;
+    expect(compat?.thinkingFormat).toBe("qwen-chat-template");
+    expect(compat?.reasoningDisableMode).toBe("qwen-template-false");
   });
 });
 
@@ -67,8 +96,8 @@ function captureStreamSimpleCall(options?: SimpleStreamOptions) {
     createAssistantMessageEventStream(),
   );
   createOpenAiCompletionsApi({ streamSimple: fake }).streamSimple(
-    { id: "nw/reasoning" } as Model<string>,
-    normalizeContext({ messages: [] }),
+    { id: "nw/reasoning" } as Model<Api>,
+    { messages: [] },
     options,
   );
   const captured = fake.mock.calls[0]?.[2]?.onPayload;
@@ -76,6 +105,8 @@ function captureStreamSimpleCall(options?: SimpleStreamOptions) {
   return (body: unknown) =>
     Promise.resolve(captured(body, fake.mock.calls[0]?.[0]));
 }
+
+type Api = Model["api"];
 
 interface TestBody {
   messages?: Array<Record<string, unknown>>;
@@ -96,7 +127,7 @@ describe("reasoning replay injector", () => {
       content: "ok",
       reasoning_content: "thinking text",
     });
-    expect("reasoning" in result.messages![1]).toBe(false);
+    expect("reasoning" in (result.messages?.[1] ?? {})).toBe(false);
   });
 
   it("moves the field instead of copying it, so an empty reasoning_content never shadows the replay", async () => {
@@ -171,7 +202,7 @@ describe("reasoning replay injector", () => {
     const upstream = vi.fn(async () => ({
       messages: [{ role: "assistant", content: "ok", reasoning: "t" }],
     }));
-    const call = captureStreamSimpleCall({ onPayload: upstream } as never);
+    const call = captureStreamSimpleCall({ onPayload: upstream });
     const result = (await call({ model: "x" })) as TestBody;
     expect(upstream).toHaveBeenCalledOnce();
     expect(result.messages?.[0]).toEqual({
@@ -197,21 +228,19 @@ function makeSseResponse(events: string[]): Response {
   });
 }
 
-// End-to-end through pi-ai's real openai-completions replay path: the prior
-// assistant turn carries a thinking block with the `reasoning` signature pi-ai
-// recorded from the K3 stream (no mocks of pi-ai itself; only fetch is fake).
-describe("end-to-end replay through pi-ai", () => {
+// End-to-end through OMP's real openai-completions replay path: the prior
+// assistant turn carries a thinking block with the `reasoning` signature OMP
+// recorded from the K3 stream (only fetch is fake).
+describe("end-to-end replay through OMP", () => {
   it("sends prior thinking as reasoning_content and no reasoning key", async () => {
     const k3 = NEURALWATT_MODELS.find((model) => model.id === "kimi-k3");
     if (!k3) throw new Error("kimi-k3 missing from the fallback catalog");
-    const [model] = createOpenAiCompletionsApi().stampModels([
-      k3 as NeuralwattChatModel,
-    ]);
+    const [model] = createOpenAiCompletionsApi().stampModels([k3]);
 
     const turn1: AssistantMessage = {
       role: "assistant",
-      api: model.api,
-      provider: model.provider,
+      api: model.api as Api,
+      provider: "neuralwatt",
       model: model.id,
       stopReason: "stop",
       usage: {
@@ -232,7 +261,6 @@ describe("end-to-end replay through pi-ai", () => {
         {
           type: "thinking",
           thinking: "The user asks me to think briefly then reply with ok.",
-          // What pi-ai records when K3 streams reasoning in `reasoning`.
           thinkingSignature: "reasoning",
         },
         { type: "text", text: "ok" },
@@ -240,7 +268,7 @@ describe("end-to-end replay through pi-ai", () => {
       timestamp: 1,
     };
 
-    const context = normalizeContext({
+    const context: Context = {
       messages: [
         {
           role: "user",
@@ -254,11 +282,11 @@ describe("end-to-end replay through pi-ai", () => {
           timestamp: 2,
         },
       ],
-    });
+    };
 
     let capturedBody: Record<string, unknown> | undefined;
     const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, init?: RequestInit) => {
+      async (_input: string | URL | Request, init?: RequestInit) => {
         capturedBody = JSON.parse(String(init?.body));
         return makeSseResponse([
           JSON.stringify({
@@ -291,26 +319,26 @@ describe("end-to-end replay through pi-ai", () => {
     );
     globalThis.fetch = fetchMock as never;
 
-    const stream = createOpenAiCompletionsApi().streamSimple(model, context, {
-      apiKey: "test-key",
-      reasoning: "high",
-    });
+    // The stamped model carries the api, but the replay path needs the
+    // provider/baseUrl the host materializes. Use the real fallback values.
+    const stream = createOpenAiCompletionsApi().streamSimple(
+      {
+        ...model,
+        provider: "neuralwatt",
+        baseUrl: "https://api.neuralwatt.com/v1",
+        identity: { class: "unknown" },
+      } as Model<Api>,
+      context,
+      { apiKey: "test-key", reasoning: "high" as never },
+    );
     await stream.result();
 
     expect(fetchMock).toHaveBeenCalledOnce();
     const messages = capturedBody?.messages as Array<Record<string, unknown>>;
-    const replayed = messages.find(
-      (message) =>
-        message.role === "assistant" &&
-        ("reasoning" in message || "reasoning_content" in message),
+    const replay = messages[1];
+    expect(replay.reasoning_content).toBe(
+      "The user asks me to think briefly then reply with ok.",
     );
-    expect(replayed).toBeDefined();
-    expect(replayed).toEqual({
-      role: "assistant",
-      content: "ok",
-      reasoning_content:
-        "The user asks me to think briefly then reply with ok.",
-    });
-    expect("reasoning" in (replayed ?? {})).toBe(false);
+    expect("reasoning" in (replay ?? {})).toBe(false);
   });
 });
