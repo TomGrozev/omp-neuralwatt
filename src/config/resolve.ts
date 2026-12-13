@@ -49,6 +49,7 @@ export function resolveSettings(
     quotaCommand: {
       enabled: booleanValue(values.quotaCommand, defaults.quotaCommand.enabled),
     },
+    energyStatus: booleanValue(values.energyStatus, defaults.energyStatus),
     quotaWarnings: {
       enabled: booleanValue(
         values.quotaWarnings,

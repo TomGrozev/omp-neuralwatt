@@ -2,6 +2,19 @@ import type { NeuralwattQuotas } from "./types/quota-api";
 
 const JOULES_PER_KWH = 3_600_000;
 
+/** Energy carried by an SSE `: energy` comment, or undefined for any other line. */
+export function parseSseEnergyKwh(line: string): number | undefined {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith(": energy ")) return undefined;
+  try {
+    const energy = JSON.parse(trimmed.slice(9)) as { energy_joules?: number };
+    const energyKwh = (energy.energy_joules ?? 0) / JOULES_PER_KWH;
+    return energyKwh > 0 ? energyKwh : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function updateQuotasFromSseComment(
   quotas: NeuralwattQuotas | undefined,
   line: string,
@@ -11,10 +24,8 @@ export function updateQuotasFromSseComment(
   const next = structuredClone(quotas);
 
   try {
-    if (trimmed.startsWith(": energy ")) {
-      const energy = JSON.parse(trimmed.slice(9)) as { energy_joules?: number };
-      const energyKwh = (energy.energy_joules ?? 0) / JOULES_PER_KWH;
-      if (energyKwh <= 0) return quotas;
+    const energyKwh = parseSseEnergyKwh(trimmed);
+    if (energyKwh !== undefined) {
       next.usage.current_month.energy_kwh += energyKwh;
       next.usage.lifetime.energy_kwh += energyKwh;
       if (next.subscription) {

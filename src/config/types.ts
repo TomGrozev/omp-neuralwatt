@@ -2,7 +2,6 @@ export interface NeuralwattQuotaCommandConfig {
   /** Show the quota command (/neuralwatt:quota). */
   enabled?: boolean;
 }
-
 export interface NeuralwattFreeEnergyWarningsConfig {
   /** Warn when the daily free-energy allowance runs low. */
   enabled?: boolean;
@@ -27,6 +26,7 @@ export interface ResolvedNeuralwattConfig {
   quotaCommand: {
     enabled: boolean;
   };
+  energyStatus: boolean;
   quotaWarnings: {
     enabled: boolean;
     freeEnergy: {

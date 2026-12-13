@@ -69,6 +69,17 @@ The quota command shows three tabs:
 - **Credits**: credit balance with progress bar, accounting method
 - **Usage & Key**: monthly usage (cost, requests, tokens, energy), API key info, key allowance, rate limits
 
+
+### Energy in OMP
+
+Neuralwatt bills by energy, so the package also feeds kWh into OMP itself:
+
+- **Footer**: a live `energy <kWh> this session` status, summed from the stream's `: energy` comments (toggle with `energyStatus`).
+- **`/usage` and `omp usage`**: the subscription, daily free-energy, and credit limits from `/v1/quota`. Energy pools report percent used, with the kWh amount in the limit label; OMP has no kWh usage unit.
+- **Status line**: add `usage` to `statusLine.leftSegments` or `statusLine.rightSegments` in OMP's settings to show the energy quota percentage.
+
+OMP's built-in `cost` segment, footer total, and `/session` cost are token-price dollar estimates and cannot be relabelled by an extension. Hide the `cost` segment in OMP's status-line settings if you want energy-only figures; the actual billed energy remains available above.
+
 ### Flex Mode
 
 Toggle the current model between standard and flex serving:
@@ -92,6 +103,7 @@ Configure features with the OMP plugin settings: `/settings` → **Plugins** →
 - **Quota command** (`quotaCommand`): Show/hide `/neuralwatt:quota`
 - **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
 - **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
+- **Energy status** (`energyStatus`): Show/hide the live session energy (kWh) in the footer
 
 Global values live in OMP's plugin runtime settings; per-project overrides go in `.omp/plugin-overrides.json`. Changes apply on `/reload`.
 

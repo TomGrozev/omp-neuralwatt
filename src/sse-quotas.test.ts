@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  parseSseEnergyKwh,
   readQuotaCommentsFromTee,
   updateQuotasFromSseComment,
 } from "./sse-quotas";
@@ -94,6 +95,22 @@ describe("updateQuotasFromSseComment", () => {
     const quotas = quotaFixture();
     expect(updateQuotasFromSseComment(quotas, ": energy nope")).toBe(quotas);
     expect(updateQuotasFromSseComment(quotas, ": mcr-session {}")).toBe(quotas);
+  });
+});
+
+describe("parseSseEnergyKwh", () => {
+  it("reads joules as kWh", () => {
+    expect(parseSseEnergyKwh(': energy {"energy_joules":360000}')).toBeCloseTo(
+      0.1,
+    );
+  });
+
+  it("ignores other and malformed comments", () => {
+    expect(
+      parseSseEnergyKwh(': cost {"request_cost_usd":0.01}'),
+    ).toBeUndefined();
+    expect(parseSseEnergyKwh(': energy {"energy_joules":0}')).toBeUndefined();
+    expect(parseSseEnergyKwh(": energy not-json")).toBeUndefined();
   });
 });
 

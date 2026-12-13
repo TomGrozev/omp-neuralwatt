@@ -1,11 +1,11 @@
 import type { ResolvedNeuralwattConfig } from "./types";
 
 export const NEURALWATT_API_BASE_URL = "https://api.neuralwatt.com/v1";
-
 export const DEFAULT_CONFIG: ResolvedNeuralwattConfig = {
   quotaCommand: {
     enabled: true,
   },
+  energyStatus: true,
   quotaWarnings: {
     enabled: true,
     freeEnergy: {
