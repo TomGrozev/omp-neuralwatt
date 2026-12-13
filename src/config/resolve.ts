@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG } from "./defaults";
-import type { NeuralwattApi } from "./types";
+import type { NeuralwattApi, ResolvedNeuralwattConfig } from "./types";
 
 export function resolveApi(value: string | undefined): NeuralwattApi {
   if (value === "anthropic-messages" || value === "openai-completions") {
@@ -22,4 +22,55 @@ export function resolveApiBaseUrl(value: string | undefined): string {
     return DEFAULT_CONFIG.provider.apiBaseUrl;
   }
   return trimmed;
+}
+
+function booleanValue(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function numberValue(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Overlay flat plugin settings onto the resolved defaults. Every key is
+ * optional: a setting the user never touched keeps its default.
+ */
+export function resolveSettings(
+  values: Record<string, unknown>,
+): ResolvedNeuralwattConfig {
+  const defaults = DEFAULT_CONFIG;
+  const warningPct = numberValue(
+    values.freeEnergyWarningPct,
+    defaults.quotaWarnings.freeEnergy.warningPct,
+  );
+
+  return {
+    quotaCommand: {
+      enabled: booleanValue(values.quotaCommand, defaults.quotaCommand.enabled),
+    },
+    quotaWarnings: {
+      enabled: booleanValue(
+        values.quotaWarnings,
+        defaults.quotaWarnings.enabled,
+      ),
+      freeEnergy: {
+        enabled: booleanValue(
+          values.freeEnergyWarnings,
+          defaults.quotaWarnings.freeEnergy.enabled,
+        ),
+        warningPct: Math.max(0, Math.min(100, warningPct)),
+      },
+    },
+    provider: {
+      api:
+        typeof values.api === "string"
+          ? resolveApi(values.api)
+          : defaults.provider.api,
+      apiBaseUrl:
+        typeof values.apiBaseUrl === "string"
+          ? resolveApiBaseUrl(values.apiBaseUrl)
+          : defaults.provider.apiBaseUrl,
+    },
+  };
 }

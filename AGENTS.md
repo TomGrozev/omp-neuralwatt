@@ -25,11 +25,9 @@ Registers a `neuralwatt` provider with OMP that connects to [Neuralwatt Cloud](h
 ```
 extensions/
   provider/
-    index.ts                            # Provider extension entry point; registers the provider + settings (always loaded)
+    index.ts                            # Provider extension entry point; registers the provider (always loaded)
     omp.ts                              # OMP ProviderConfig assembly: fetchDynamicModels, provider-scoped custom api, `/login neuralwatt` flow
     quota-store.ts                      # Quota state store
-    commands/settings/index.ts          # /neuralwatt:settings command
-    commands/settings/api-base-url.ts   # apiBaseUrl row (live probe of <base>/models)
   flex-mode/
     index.ts                            # Extension entry
     command.ts                          # /neuralwatt:flex command registration
@@ -44,10 +42,6 @@ extensions/
     notifier.ts                         # Low quota / overage warning logic
   _shared/
     auth.ts                             # API key resolution (OMP credential store -> env var)
-    config/
-      index.ts                          # Shared config exports
-      loader.ts                         # ConfigLoader setup (global + project scopes)
-      migration/                        # Config migrations (each typed against its own historical shape)
 src/
   api/
     openai-completions.ts               # OpenAI-completions transport (re-adds /v1 to the origin-root baseUrl)
@@ -56,7 +50,8 @@ src/
   config/
     types.ts                            # Config schema types
     defaults.ts                         # Default resolved config
-    resolve.ts                          # Flat defaults -> resolved config
+    settings.ts                         # Reads OMP plugin settings; caches the resolved config
+    resolve.ts                          # Flat plugin settings -> resolved config (api/base-URL validators)
     index.ts                            # Config exports
   lib/
     neuralwatt-api.ts                   # Neuralwatt API helpers (anonymous-safe auth)
@@ -88,9 +83,7 @@ scripts/
 
 ## Extension loading
 
-OMP loads the four extensions declared in `omp.extensions` in `package.json`: provider, flex-mode, command-quotas, quota-warnings. They all call `await configLoader.load()` at startup (idempotent). The provider extension is always loaded and registers settings. Feature extensions check config at startup and listen for `neuralwatt:config:updated` events to toggle behavior at runtime. The quota command checks its live enabled state when invoked.
-
-Extensions self-register via `neuralwatt:extensions:register` events when the provider requests them (`neuralwatt:extensions:request`). This lets the settings UI show which features are actually loaded.
+OMP loads the four extensions declared in `omp.extensions` in `package.json`: provider, flex-mode, command-quotas, quota-warnings. Settings are OMP plugin settings (schema in `package.json` under `omp.settings`), read at extension load via `getPluginSettings("omp-neuralwatt", cwd)`; unset keys fall back to the defaults in `src/config/resolve.ts`. The provider extension is always loaded. Feature extensions check the settings at startup; changing a setting applies on `/reload`. The quota command checks its enabled state when invoked.
 
 Local development:
 
@@ -103,8 +96,8 @@ omp --no-extensions -e ./extensions/provider/index.ts -e ./extensions/flex-mode/
 
 - Provider name: `neuralwatt`
 - Transport: `registerProvider` with a provider-scoped custom api id `neuralwatt-<api>`. The provider `baseUrl` is the origin root: `openai-completions` re-adds `/v1` in the wrapped stream, `anthropic-messages` uses the origin root directly because the Anthropic SDK appends `/v1/messages` itself.
-- Base URL: `https://api.neuralwatt.com/v1`, overridable via `provider.apiBaseUrl`. The configured base drives the catalog and quota fetches; OMP forces the origin-root form onto every registered model, and the stream wrapper re-adds `/v1` for openai-completions. Trailing slashes are stripped; non-http(s) values fall back to the default.
-- API: `openai-completions` (default) or `anthropic-messages`, chosen in settings; applies on `/reload`.
+- Base URL: `https://api.neuralwatt.com/v1`, overridable via the `apiBaseUrl` plugin setting. The configured base drives the catalog and quota fetches; OMP forces the origin-root form onto every registered model, and the stream wrapper re-adds `/v1` for openai-completions. Trailing slashes are stripped; non-http(s) values fall back to the default.
+- API: `openai-completions` (default) or `anthropic-messages`, chosen via the `api` plugin setting; applies on `/reload`.
 - Decision/classifier models register as OMP `judge` models on the native `typesafe` api (`<origin>/v1/systemone`).
 - Auth: `omp login neuralwatt` or in-session `/login neuralwatt` prompts for an API key, validates it against `/v1/models`, and stores it in OMP's credential store. `NEURALWATT_API_KEY` also works; a saved login takes precedence.
 - Every model uses `maxTokensField: "max_tokens"`. The fallback catalog sets `supportsDeveloperRole: false`; live catalog models follow the API's `developer_role` capability.
@@ -122,7 +115,7 @@ Two sources of quota data:
 When a subscription is active, energy (kWh) is the primary billing method. Credits are on-demand top-up only. The quota warnings progress through the billing stages, each with its own alert key so a later stage suppresses the earlier one instead of re-reporting a depleted pool:
 
 - Subscribed, not in overage: warn on subscription energy (kWh remaining).
-- Daily free energy present and at/below `quotaWarnings.freeEnergy.warningPct`: warn on the day's allowance instead of the billing pool it feeds; re-arms daily via the UTC date in the alert key. Takes precedence over the stages below.
+- Daily free energy present and at/below `freeEnergyWarningPct`: warn on the day's allowance instead of the billing pool it feeds; re-arms daily via the UTC date in the alert key. Takes precedence over the stages below.
 - Subscribed, in overage with an overage cap: warn about overage cap progress. Overage cost is derived from kWh usage (`kwh_used - kwh_included`) at a per-plan rate ($7.00-$8.50/kWh by plan and billing interval); remaining cap and % are computed against `limits.overage_limit_usd`. `subscription.in_overage` is a pure on/off flag with no spent counter, so progress is computed rather than read from the API. Credits are not warned here because a cap means they are never reached.
 - Subscribed, in overage with no cap: warn on balance credits (overage draws down the balance directly at the per-plan rate).
 - No subscription with an overage cap: warn on overage cap progress. All kWh are billable at the unsubscribed rate of $10/kWh, computed from `usage.current_month.energy_kwh`.
@@ -142,13 +135,13 @@ OMP has no extension model-select event. The quota-warnings extension observes `
 
 ## Settings
 
-`/neuralwatt:settings` edits the global config (`<agent dir>/extensions/neuralwatt.json`) and allows toggling:
-- **API surface** (`provider.api`): `openai-completions` or `anthropic-messages`; applies on `/reload`
-- **Quota command** (`quotaCommand.enabled`): Show/hide `/neuralwatt:quota` command
-- **Quota warnings** (`quotaWarnings.enabled`): Enable/disable low quota notifications
-- **Free-energy warnings** (`quotaWarnings.freeEnergy.{enabled,warningPct}`): Toggle and threshold for daily free-energy warnings
+Settings are OMP plugin settings: `/settings` → **Plugins** → omp-neuralwatt, or `omp plugin config list|get|set|delete omp-neuralwatt [key] [value]` on the CLI (`omp plugin config validate` checks the values):
+- **API surface** (`api`): `openai-completions` or `anthropic-messages`
+- **Quota command** (`quotaCommand`): Show/hide `/neuralwatt:quota` command
+- **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
+- **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
 
-The provider itself cannot be disabled. `provider.apiBaseUrl` is a free-text row that live-probes `<base>/models` before saving; empty resets to the direct upstream. Project config lives in the nearest ancestor `.omp/extensions/neuralwatt.json` from cwd. Existing flat config files are migrated to the nested shape automatically, with a backup written next to the migrated config.
+The provider itself cannot be disabled. The `apiBaseUrl` plugin setting overrides the base URL; a non-http(s) value falls back to the default. Global values live in OMP's plugin runtime settings; per-project overrides go in the nearest ancestor `.omp/plugin-overrides.json` from cwd. Changes apply on `/reload`.
 
 ## Model catalog
 
@@ -156,12 +149,8 @@ The live catalog is fetched from `/v1/models` by `fetchDynamicModels` in `extens
 
 `catalog.ts` applies per-model overrides: chat-template compat for Qwen3.8. Flex pricing ships discounted in `/v1/models`; the fallback mirrors it via `costMultiplier: 0.65` per `-flex` variant. See `.agents/skills/neuralwatt-models/SKILL.md` for keeping the fallback in sync.
 
-When `provider.api` is `anthropic-messages`, the same canonical catalog is stamped at read time by `src/api/anthropic-messages.ts` (origin-root baseUrl, adaptive-thinking config, thinking map built by `buildAnthropicThinkingLevelMap` from the reasoning contract's `supported_efforts` + `effort_aliases`; aliases are needed here because vLLM's effort enum accepts only native values). Reasoning off is expressed as `chat_template_kwargs.enable_thinking=false` by that module's payload injector, because the vLLM-backed endpoint accepts but ignores `thinking:{type:"disabled"}`. The api is resolved once at extension load; `/neuralwatt:settings` tells the user to run `/reload` after changing it.
+When the `api` plugin setting is `anthropic-messages`, the same canonical catalog is stamped at read time by `src/api/anthropic-messages.ts` (origin-root baseUrl, adaptive-thinking config, thinking map built by `buildAnthropicThinkingLevelMap` from the reasoning contract's `supported_efforts` + `effort_aliases`; aliases are needed here because vLLM's effort enum accepts only native values). Reasoning off is expressed as `chat_template_kwargs.enable_thinking=false` by that module's payload injector, because the vLLM-backed endpoint accepts but ignores `thinking:{type:"disabled"}`. The api is resolved once at extension load; the plugin settings tell the user to run `/reload` after changing it.
 
 The openai-completions surface has its own payload injector in `src/api/openai-completions.ts` for reasoning replay: the API streams chain-of-thought in `reasoning`, the OMP transport records that field name as the thinking signature and replays prior thinking under it, but the served chat templates render only `reasoning_content`, so the injector renames the field on the wire. It is a move, not a copy: the gateway prefers an empty `reasoning_content` over a populated `reasoning` when both are present.
 
 Drift between the fallback and the live API is a non-blocking, notify-me concern (the runtime syncs from the API). `scripts/check-models.ts` (`pnpm check:models`) compares them and exits 1 with a markdown report on drift; the `model-sync` workflow runs it twice daily and opens a `model-sync` issue. The deterministic invariant, derivation, and unit tests stay in the blocking CI suite.
-
-### Config migrations
-
-Three migrations handle config schema evolution (flat to nested, legacy key renames, sub-bar removal). Each is typed against its own historical input shape.

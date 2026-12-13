@@ -17,7 +17,45 @@
       "./extensions/flex-mode/index.ts",
       "./extensions/command-quotas/index.ts",
       "./extensions/quota-warnings/index.ts"
-    ]
+    ],
+    "settings": {
+      "quotaCommand": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show the /neuralwatt:quota command"
+      },
+      "quotaWarnings": {
+        "type": "boolean",
+        "default": true,
+        "description": "Notify when credits, energy, or the overage cap run low"
+      },
+      "freeEnergyWarnings": {
+        "type": "boolean",
+        "default": true,
+        "description": "Warn when the daily free-energy allowance runs low"
+      },
+      "freeEnergyWarningPct": {
+        "type": "number",
+        "default": 20,
+        "min": 0,
+        "max": 100,
+        "description": "Remaining free-energy percentage that triggers the warning"
+      },
+      "api": {
+        "type": "enum",
+        "values": [
+          "openai-completions",
+          "anthropic-messages"
+        ],
+        "default": "openai-completions",
+        "description": "API surface serving model requests; run /reload after changing"
+      },
+      "apiBaseUrl": {
+        "type": "string",
+        "default": "https://api.neuralwatt.com/v1",
+        "description": "Base URL for catalog and quota requests; empty resets to the direct upstream"
+      }
+    }
   },
   "publishConfig": {
     "access": "public"

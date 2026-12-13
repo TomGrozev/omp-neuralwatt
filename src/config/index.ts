@@ -1,7 +1,9 @@
 export { DEFAULT_CONFIG } from "./defaults";
-export { resolveApi, resolveApiBaseUrl } from "./resolve";
-export type {
-  NeuralwattApi,
-  NeuralwattConfig,
-  ResolvedNeuralwattConfig,
-} from "./types";
+export { resolveApi, resolveApiBaseUrl, resolveSettings } from "./resolve";
+export {
+  configuredApiBaseUrl,
+  currentSettings,
+  loadSettings,
+  NEURALWATT_PLUGIN_NAME,
+} from "./settings";
+export type { NeuralwattApi, ResolvedNeuralwattConfig } from "./types";

@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { configuredApiBaseUrl } from "../../src/config/settings";
 import { fetchQuotas } from "../../src/lib/neuralwatt-api";
 import { getNeuralwattApiKey } from "../_shared/auth";
-import { configuredApiBaseUrl } from "../_shared/config/loader";
 import { QuotasComponent } from "./components/quotas-display";
 import { recordFreeEnergyDay } from "./free-energy-history";
 

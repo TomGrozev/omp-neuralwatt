@@ -1,23 +1,11 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import {
-  NEURALWATT_EXTENSIONS_REGISTER_EVENT,
-  NEURALWATT_EXTENSIONS_REQUEST_EVENT,
-} from "../../src/events";
-import { configLoader } from "../_shared/config";
+import { currentSettings, loadSettings } from "../../src/config/settings";
 import { registerQuotasCommand } from "./command";
 
 export default async function (pi: ExtensionAPI) {
-  await configLoader.load();
+  await loadSettings();
 
-  const config = configLoader.getConfig();
-
-  if (config.quotaCommand.enabled) {
+  if (currentSettings().quotaCommand.enabled) {
     registerQuotasCommand(pi);
   }
-
-  pi.events.on(NEURALWATT_EXTENSIONS_REQUEST_EVENT, () => {
-    pi.events.emit(NEURALWATT_EXTENSIONS_REGISTER_EVENT, {
-      feature: "quotaCommand",
-    });
-  });
 }

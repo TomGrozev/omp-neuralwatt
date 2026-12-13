@@ -36,11 +36,11 @@ import {
   type NeuralwattStreamCallbacks,
   wrapNeuralwattStreamSimple,
 } from "../../src/stream-simple";
-import { configuredApiBaseUrl } from "../_shared/config/loader";
 
 export interface RegisterOmpProviderOptions {
   staticModels: NeuralwattModel[];
   api: NeuralwattApi;
+  apiBaseUrl: string;
   fetchApiModels: FetchNeuralwattApiModels;
   streamCallbacks: NeuralwattStreamCallbacks;
 }
@@ -53,7 +53,8 @@ export function registerNeuralwattProviderForOmp(
   pi: ExtensionAPI,
   options: RegisterOmpProviderOptions,
 ): void {
-  const { staticModels, api, fetchApiModels, streamCallbacks } = options;
+  const { staticModels, api, apiBaseUrl, fetchApiModels, streamCallbacks } =
+    options;
   const customApi = `${NEURALWATT_PROVIDER_ID}-${api}`;
 
   // OMP's model materializer (`resolveProviderBaseUrl`) overwrites every
@@ -63,7 +64,7 @@ export function registerNeuralwattProviderForOmp(
   // (`<origin>/v1/systemone`) and the anthropic SDK (`<origin>/v1/messages`);
   // the openai-completions surface, whose SDK appends `/chat/completions`, gets
   // its `/v1` root back here before delegating.
-  const originRoot = toMessagesBaseUrl(configuredApiBaseUrl());
+  const originRoot = toMessagesBaseUrl(apiBaseUrl);
 
   // OMP dispatches our custom api inside its own per-provider in-flight
   // limiter (`withProviderInFlightLimit`, keyed by model.provider). Delegating
@@ -76,8 +77,7 @@ export function registerNeuralwattProviderForOmp(
       {
         ...model,
         api,
-        baseUrl:
-          api === "anthropic-messages" ? originRoot : configuredApiBaseUrl(),
+        baseUrl: api === "anthropic-messages" ? originRoot : apiBaseUrl,
       },
       context,
       { ...simpleOptions, maxInFlightRequests: {} },
@@ -145,7 +145,7 @@ export function registerNeuralwattProviderForOmp(
         // `/v1/models` is public but answers 401/403 for an unrecognised
         // Bearer key, so a successful catalog fetch doubles as a credential
         // probe for the paste without spending a completion.
-        const models = await fetchNeuralwattModels(key, configuredApiBaseUrl());
+        const models = await fetchNeuralwattModels(key, apiBaseUrl);
         if (!models.success) {
           throw new Error("Invalid Neuralwatt API key");
         }

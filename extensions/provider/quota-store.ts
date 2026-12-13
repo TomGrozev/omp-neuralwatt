@@ -1,7 +1,7 @@
+import { configuredApiBaseUrl } from "../../src/config/settings";
 import { parseQuotaHeaders } from "../../src/events";
 import { fetchQuotas } from "../../src/lib/neuralwatt-api";
 import type { NeuralwattQuotas } from "../../src/types/quota-api";
-import { configuredApiBaseUrl } from "../_shared/config/loader";
 
 export function buildQuotasFromHeaders(
   headers: Record<string, string>,

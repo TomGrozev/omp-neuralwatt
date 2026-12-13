@@ -23,33 +23,6 @@ export interface NeuralwattQuotaWarningsConfig {
  */
 export type NeuralwattApi = "openai-completions" | "anthropic-messages";
 
-export interface NeuralwattProviderConfig {
-  /** Which API serves model requests. */
-  api?: NeuralwattApi;
-
-  /**
-   * Base URL for Neuralwatt API calls, used by the provider, catalog, and
-   * quota fetches. Defaults to the direct upstream. OMP forces the provider
-   * base onto every registered model; the stream wrapper adjusts each api
-   * surface from it.
-   */
-  apiBaseUrl?: string;
-}
-
-export interface NeuralwattConfig {
-  /** $schema URL for editor autocomplete. */
-  $schema?: string;
-
-  /** Quota command feature. */
-  quotaCommand?: NeuralwattQuotaCommandConfig;
-
-  /** Quota warning feature. */
-  quotaWarnings?: NeuralwattQuotaWarningsConfig;
-
-  /** Provider behavior (API surface). */
-  provider?: NeuralwattProviderConfig;
-}
-
 export interface ResolvedNeuralwattConfig {
   quotaCommand: {
     enabled: boolean;

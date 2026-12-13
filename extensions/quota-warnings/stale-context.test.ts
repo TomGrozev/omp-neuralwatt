@@ -22,12 +22,13 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  NEURALWATT_CONFIG_UPDATED_EVENT,
-  NEURALWATT_QUOTAS_UPDATED_EVENT,
-} from "../../src/events";
+import { NEURALWATT_QUOTAS_UPDATED_EVENT } from "../../src/events";
 import factory from "./index";
 
+// The extension reads host plugin settings at load; tests run against defaults.
+vi.mock("@oh-my-pi/pi-coding-agent/extensibility/plugins/loader", () => ({
+  getPluginSettings: async () => ({}),
+}));
 /** Stands in for one session's bound context: reading `model` after the
  * session is replaced throws, as the host's session-bound ctx does. */
 interface FakeSession {
@@ -108,10 +109,6 @@ function setup() {
 
   return { bus, pi, feed, dispatch };
 }
-
-const CONFIG_PAYLOAD = {
-  config: { quotaWarnings: { enabled: true } },
-};
 const QUOTA_PAYLOAD = { quotas: {}, source: "header" as const };
 
 afterEach(() => {
@@ -124,7 +121,6 @@ describe("issue #53 — stale ExtensionContext in quota-warnings", () => {
     // after pi invalidated the captured ctx on session replacement.
     const { bus, pi, feed, dispatch } = setup();
     await factory(pi);
-    await dispatch(NEURALWATT_CONFIG_UPDATED_EVENT, CONFIG_PAYLOAD);
 
     // First session: session_start arms the quota handler with its ctx.
     const ctx = createSession().createContext(); // .model throws once stale
@@ -149,7 +145,6 @@ describe("issue #53 — stale ExtensionContext in quota-warnings", () => {
   it("re-subscribes with the replacement session's fresh ctx", async () => {
     const { pi, feed, dispatch } = setup();
     await factory(pi);
-    await dispatch(NEURALWATT_CONFIG_UPDATED_EVENT, CONFIG_PAYLOAD);
 
     const oldSession = createSession();
     await feed("session_start", null, oldSession.createContext());
@@ -169,7 +164,6 @@ describe("issue #53 — stale ExtensionContext in quota-warnings", () => {
   it("does not accumulate duplicate handlers across sessions", async () => {
     const { pi, feed, dispatch } = setup();
     await factory(pi);
-    await dispatch(NEURALWATT_CONFIG_UPDATED_EVENT, CONFIG_PAYLOAD);
 
     // Two session_start events without an intervening session_shutdown
     // (defensive: session_start must replace, not stack, the subscription).

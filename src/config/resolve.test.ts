@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "./defaults";
-import { resolveApi, resolveApiBaseUrl } from "./resolve";
+import { resolveApi, resolveApiBaseUrl, resolveSettings } from "./resolve";
 
 describe("resolveApi", () => {
   it("defaults to openai-completions", () => {
@@ -50,5 +50,56 @@ describe("resolveApiBaseUrl", () => {
     expect(resolveApiBaseUrl("not a url")).toBe(
       DEFAULT_CONFIG.provider.apiBaseUrl,
     );
+  });
+});
+
+describe("resolveSettings", () => {
+  it("keeps every default when the host has no stored settings", () => {
+    expect(resolveSettings({})).toEqual(DEFAULT_CONFIG);
+  });
+
+  it("overlays stored values", () => {
+    const resolved = resolveSettings({
+      quotaCommand: false,
+      quotaWarnings: false,
+      freeEnergyWarnings: false,
+      freeEnergyWarningPct: 35,
+      api: "anthropic-messages",
+      apiBaseUrl: "https://gw.example/v1/",
+    });
+
+    expect(resolved).toEqual({
+      quotaCommand: { enabled: false },
+      quotaWarnings: {
+        enabled: false,
+        freeEnergy: { enabled: false, warningPct: 35 },
+      },
+      provider: {
+        api: "anthropic-messages",
+        apiBaseUrl: "https://gw.example/v1",
+      },
+    });
+  });
+
+  it("ignores hand-edited values of the wrong type", () => {
+    const resolved = resolveSettings({
+      quotaCommand: "false",
+      freeEnergyWarningPct: Number.NaN,
+      api: 42,
+      apiBaseUrl: null,
+    });
+
+    expect(resolved).toEqual(DEFAULT_CONFIG);
+  });
+
+  it("clamps the warning threshold to a percentage", () => {
+    expect(
+      resolveSettings({ freeEnergyWarningPct: 140 }).quotaWarnings.freeEnergy
+        .warningPct,
+    ).toBe(100);
+    expect(
+      resolveSettings({ freeEnergyWarningPct: -5 }).quotaWarnings.freeEnergy
+        .warningPct,
+    ).toBe(0);
   });
 });

@@ -64,6 +64,7 @@ function register(
   registerNeuralwattProviderForOmp(pi, {
     staticModels: [chatModel, classifierModel],
     api,
+    apiBaseUrl: "https://api.neuralwatt.com/v1",
     fetchApiModels: async () => [],
     // The stream wrapper tees every 2xx body and calls these; leaving them
     // undefined turns the tee reader's call into an unhandled rejection.

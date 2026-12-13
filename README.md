@@ -6,7 +6,7 @@ A suite of [OMP](https://omp.sh) extensions that adds [Neuralwatt](https://porta
 
 The package ships four extensions, declared in `package.json` under `omp.extensions`; OMP loads each independently:
 
-- **provider**: registers the `neuralwatt` provider, its model catalog, login flow, and `/neuralwatt:settings`
+- **provider**: registers the `neuralwatt` provider, its model catalog, and login flow
 - **flex-mode**: `/neuralwatt:flex` toggles the current model between its standard and `-flex` variant
 - **command-quotas**: `/neuralwatt:quota` inspects your usage
 - **quota-warnings**: notifications when credits or energy run low
@@ -49,7 +49,7 @@ Once installed, select `neuralwatt` as your provider and pick a model:
 
 ### API surface
 
-Neuralwatt serves every model on two APIs. Pick one in `/neuralwatt:settings` → **API** (or set `provider.api` in the extension config):
+Neuralwatt serves every model on two APIs. Pick one in `/settings` → **Plugins** → omp-neuralwatt (or set the `api` plugin setting):
 
 - `openai-completions` (default): the OpenAI-compatible `chat/completions` endpoint.
 - `anthropic-messages`: the Anthropic-compatible `POST /v1/messages` endpoint (vLLM-backed), which streams native tool use and thinking blocks.
@@ -85,18 +85,17 @@ When enabled, the extension notifies you when credits or energy are running low.
 
 ## Settings
 
-Configure features with `/neuralwatt:settings`:
+Configure features with the OMP plugin settings: `/settings` → **Plugins** → omp-neuralwatt, or `omp plugin config set omp-neuralwatt <key> <value>` on the CLI:
 
-- **API**: Choose between `openai-completions` (default) and `anthropic-messages`; applies on `/reload`
-- **API base URL**: Send requests to a different base URL, such as a gateway; empty uses the Neuralwatt API
-- **Quota command**: Show/hide `/neuralwatt:quota`
-- **Quota warnings**: Enable/disable low quota notifications
+- **API** (`api`): Choose between `openai-completions` (default) and `anthropic-messages`
+- **API base URL** (`apiBaseUrl`): Send requests to a different base URL, such as a gateway; a non-http(s) value falls back to the default
+- **Quota command** (`quotaCommand`): Show/hide `/neuralwatt:quota`
+- **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
+- **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
+
+Global values live in OMP's plugin runtime settings; per-project overrides go in `.omp/plugin-overrides.json`. Changes apply on `/reload`.
 
 The provider itself cannot be disabled; it is always loaded.
-
-## Configuration
-
-Config lives in `<agent dir>/extensions/neuralwatt.json` globally and in the nearest ancestor `.omp/extensions/neuralwatt.json` per project. `/neuralwatt:settings` edits the global config. Existing flat config files are migrated to the nested shape automatically, with a backup written next to the migrated config.
 
 ## Model catalog
 

@@ -1,1 +1,0 @@
-export { configLoader } from "./loader";

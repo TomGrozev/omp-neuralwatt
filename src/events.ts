@@ -1,16 +1,4 @@
-import type { ResolvedNeuralwattConfig } from "./config";
 import type { NeuralwattQuotas } from "./types/quota-api";
-
-export type NeuralwattFeatureId = "quotaCommand" | "quotaWarnings";
-
-export const NEURALWATT_EXTENSIONS_REQUEST_EVENT =
-  "neuralwatt:extensions:request" as const;
-
-export const NEURALWATT_EXTENSIONS_REGISTER_EVENT =
-  "neuralwatt:extensions:register" as const;
-
-export const NEURALWATT_CONFIG_UPDATED_EVENT =
-  "neuralwatt:config:updated" as const;
 
 export const NEURALWATT_QUOTAS_UPDATED_EVENT =
   "neuralwatt:quotas:updated" as const;
@@ -23,14 +11,6 @@ export const NEURALWATT_FLEX_TOGGLE_EVENT = "neuralwatt:flex:toggle" as const;
 export interface NeuralwattFlexTogglePayload {
   enabled: boolean;
   respond?(result: { enabled: boolean }): void;
-}
-
-export interface NeuralwattExtensionsRegisterPayload {
-  feature: NeuralwattFeatureId;
-}
-
-export interface NeuralwattConfigUpdatedPayload {
-  config: ResolvedNeuralwattConfig;
 }
 
 export type QuotaSource = "header" | "api" | "sse";
