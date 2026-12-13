@@ -5,4 +5,3 @@ export const NEURALWATT_REQUEST_HEADERS = {
   Referer: "https://omp.sh",
   "X-Title": "npm:omp-neuralwatt",
 };
-export const NEURALWATT_TOOLS_OPT_OUT_HEADER = "X-NW-Tools-Opt-Out";

@@ -23,7 +23,7 @@ export type FetchNeuralwattApiModels = (
   signal?: AbortSignal,
 ) => Promise<readonly NeuralwattApiModel[]>;
 
-export function isNeuralwattClassifierModel(
+function isNeuralwattClassifierModel(
   model: NeuralwattModel,
 ): model is NeuralwattClassifierModel {
   return "type" in model && model.type === "classifier";

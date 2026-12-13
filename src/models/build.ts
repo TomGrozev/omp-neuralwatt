@@ -161,7 +161,7 @@ export function resolveMaxTokens(
   return maxOutputTokens ?? contextWindow;
 }
 
-export function buildNeuralwattModel(
+function buildNeuralwattModel(
   family: NeuralwattModelFamily,
   variant: NeuralwattVariantSpec,
 ): NeuralwattCompiledModel {

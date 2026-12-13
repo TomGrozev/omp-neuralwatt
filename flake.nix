@@ -1,5 +1,5 @@
 {
-  description = "pi-neuralwatt";
+  description = "omp-neuralwatt";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";

@@ -142,20 +142,11 @@ function normalizeResolvedConfig(
               ),
       },
     },
-    hostedTools: config.hostedTools,
     provider: {
       api: resolveApi(config.provider?.api),
       apiBaseUrl: resolveApiBaseUrl(config.provider?.apiBaseUrl),
     },
   };
-}
-
-export function hostedToolsOptOut(): boolean {
-  try {
-    return configLoader.getConfig().hostedTools?.enabled === false;
-  } catch {
-    return false;
-  }
 }
 
 export function configuredApiBaseUrl(): string {

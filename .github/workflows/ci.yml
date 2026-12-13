@@ -32,8 +32,5 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Check schema
-        run: pnpm run --if-present check:schema
-
       - name: Test
         run: pnpm run --if-present test

@@ -1,5 +1,6 @@
 import type { ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
 import { truncate } from "@oh-my-pi/pi-tui/text/width";
+import { formatNumber } from "@oh-my-pi/pi-utils";
 import type { NeuralwattQuotas } from "../../../src/types/quota-api";
 import {
   isFreeEnergyStale,
@@ -8,11 +9,7 @@ import {
   percentFreeEnergyRemaining,
   severityFromPercent,
 } from "../../../src/utils/quota-bar";
-import {
-  formatKwh,
-  formatTokens,
-  formatUsd,
-} from "../../../src/utils/quota-format";
+import { formatKwh, formatUsd } from "../../../src/utils/quota-format";
 import { renderProgressBar } from "./progress-bar";
 
 /**
@@ -244,7 +241,7 @@ export function renderUsageKeyTab(
   lines.push(
     labelValue("Requests", usage.requests.toLocaleString(), maxWidth, theme),
   );
-  lines.push(labelValue("Tokens", formatTokens(usage.tokens), maxWidth, theme));
+  lines.push(labelValue("Tokens", formatNumber(usage.tokens), maxWidth, theme));
   lines.push(
     labelValue("Energy", formatKwh(usage.energy_kwh), maxWidth, theme),
   );

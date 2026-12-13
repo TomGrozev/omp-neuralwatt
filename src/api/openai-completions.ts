@@ -32,7 +32,7 @@ const OMP_EFFORTS = [
  * levels the model actually serves become efforts; `off` rides
  * `compat.reasoningDisableMode` instead.
  */
-export function thinkingFromLevelMap(
+function thinkingFromLevelMap(
   map: ThinkingLevelMap | undefined,
 ): ThinkingConfig | undefined {
   if (!map) return undefined;
