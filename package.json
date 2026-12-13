@@ -46,6 +46,43 @@
         "default": true,
         "description": "Show live session energy (kWh) in the footer"
       },
+      "energyWorkingMessage": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show live session energy in the streaming spinner text"
+      },
+      "energySparkline": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show a per-turn energy sparkline above the editor"
+      },
+      "freeEnergyBattery": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show the daily free-energy allowance as a battery in the footer"
+      },
+      "quotaHistoryTab": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show a 30-day free-energy history tab in /neuralwatt:quota"
+      },
+      "flexNudge": {
+        "type": "boolean",
+        "default": true,
+        "description": "Suggest switching to the cheaper -flex variant when quota runs low"
+      },
+      "flexNudgePct": {
+        "type": "number",
+        "default": 20,
+        "min": 0,
+        "max": 100,
+        "description": "Remaining quota percentage that shows the flex suggestion"
+      },
+      "sessionSummary": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show an energy and cost summary when the session ends"
+      },
       "api": {
         "type": "enum",
         "values": [

@@ -138,6 +138,7 @@ The provider extension also keeps a session energy counter from SSE `: energy` c
 - **Subscription**: plan details, energy quota with progress bar, billing period, daily free energy (when the promo block is present). Only shown when subscribed.
 - **Credits**: credit balance with progress bar, accounting method.
 - **Usage & Key**: monthly usage (cost, requests, tokens, energy), API key info, key allowance, rate limits. Always shown.
+- **History**: 30-day bar chart of daily free-energy use from the persisted history. Shown when `quotaHistoryTab` is on and at least one day is recorded.
 
 ## Settings
 
@@ -147,6 +148,8 @@ Settings are OMP plugin settings: `/settings` → **Plugins** → omp-neuralwatt
 - **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
 - **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
 - **Energy status** (`energyStatus`): Show/hide the live session energy (kWh) in the footer
+- **Energy visuals**: `energyWorkingMessage` (energy in the streaming spinner text), `energySparkline` (per-turn energy sparkline above the editor), `freeEnergyBattery` (daily free-energy battery in the footer), `sessionSummary` (energy and cost notice on exit). Logic in `extensions/provider/visuals.ts`.
+- **Flex nudge** (`flexNudge`, `flexNudgePct`): widget suggesting the `-flex` variant when the pool being spent is at or below the threshold; `ctrl+alt+f` switches. Logic in `extensions/flex-mode/nudge.ts`.
 
 The provider itself cannot be disabled. The `apiBaseUrl` plugin setting overrides the base URL; a non-http(s) value falls back to the default. Global values live in OMP's plugin runtime settings; per-project overrides go in the nearest ancestor `.omp/plugin-overrides.json` from cwd. Changes apply on `/reload`.
 

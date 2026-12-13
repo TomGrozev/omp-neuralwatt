@@ -67,6 +67,13 @@ describe("resolveSettings", () => {
       energyStatus: false,
       api: "anthropic-messages",
       apiBaseUrl: "https://gw.example/v1/",
+      energyWorkingMessage: false,
+      energySparkline: false,
+      freeEnergyBattery: false,
+      quotaHistoryTab: false,
+      flexNudge: false,
+      flexNudgePct: 140,
+      sessionSummary: false,
     });
 
     expect(resolved).toEqual({
@@ -76,6 +83,14 @@ describe("resolveSettings", () => {
         freeEnergy: { enabled: false, warningPct: 35 },
       },
       energyStatus: false,
+      visuals: {
+        workingMessage: false,
+        sparkline: false,
+        freeEnergyBattery: false,
+        quotaHistoryTab: false,
+        flexNudge: { enabled: false, thresholdPct: 100 },
+        sessionSummary: false,
+      },
       provider: {
         api: "anthropic-messages",
         apiBaseUrl: "https://gw.example/v1",

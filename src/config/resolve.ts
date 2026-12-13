@@ -44,6 +44,10 @@ export function resolveSettings(
     values.freeEnergyWarningPct,
     defaults.quotaWarnings.freeEnergy.warningPct,
   );
+  const flexNudgePct = numberValue(
+    values.flexNudgePct,
+    defaults.visuals.flexNudge.thresholdPct,
+  );
 
   return {
     quotaCommand: {
@@ -62,6 +66,35 @@ export function resolveSettings(
         ),
         warningPct: Math.max(0, Math.min(100, warningPct)),
       },
+    },
+    visuals: {
+      workingMessage: booleanValue(
+        values.energyWorkingMessage,
+        defaults.visuals.workingMessage,
+      ),
+      sparkline: booleanValue(
+        values.energySparkline,
+        defaults.visuals.sparkline,
+      ),
+      freeEnergyBattery: booleanValue(
+        values.freeEnergyBattery,
+        defaults.visuals.freeEnergyBattery,
+      ),
+      quotaHistoryTab: booleanValue(
+        values.quotaHistoryTab,
+        defaults.visuals.quotaHistoryTab,
+      ),
+      flexNudge: {
+        enabled: booleanValue(
+          values.flexNudge,
+          defaults.visuals.flexNudge.enabled,
+        ),
+        thresholdPct: Math.max(0, Math.min(100, flexNudgePct)),
+      },
+      sessionSummary: booleanValue(
+        values.sessionSummary,
+        defaults.visuals.sessionSummary,
+      ),
     },
     provider: {
       api:

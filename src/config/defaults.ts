@@ -13,6 +13,17 @@ export const DEFAULT_CONFIG: ResolvedNeuralwattConfig = {
       warningPct: 20,
     },
   },
+  visuals: {
+    workingMessage: true,
+    sparkline: true,
+    freeEnergyBattery: true,
+    quotaHistoryTab: true,
+    flexNudge: {
+      enabled: true,
+      thresholdPct: 20,
+    },
+    sessionSummary: true,
+  },
   provider: {
     api: "openai-completions",
     apiBaseUrl: NEURALWATT_API_BASE_URL,

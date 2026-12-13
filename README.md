@@ -68,6 +68,7 @@ The quota command shows three tabs:
 - **Subscription** (when subscribed): plan details, energy quota with progress bar, billing period, daily free energy (when the promo block is present)
 - **Credits**: credit balance with progress bar, accounting method
 - **Usage & Key**: monthly usage (cost, requests, tokens, energy), API key info, key allowance, rate limits
+- **History** (toggle with `quotaHistoryTab`): a 30-day bar chart of daily free-energy use, today highlighted
 
 
 ### Energy in OMP
@@ -75,6 +76,10 @@ The quota command shows three tabs:
 Neuralwatt bills by energy, so the package also feeds kWh into OMP itself:
 
 - **Footer**: a live `energy <kWh> this session` status, summed from the stream's `: energy` comments (toggle with `energyStatus`).
+- **Spinner**: the streaming spinner reads `⚡ <energy> · working…` while a reply streams (`energyWorkingMessage`).
+- **Sparkline**: a one-line chart of energy per turn above the editor, e.g. `⚡ ▂▃▅▂▇ 14.2 Wh` (`energySparkline`).
+- **Free-energy battery**: the daily free-energy allowance in the footer, e.g. `🔋 ▰▰▰▱▱ 61% · resets 4h12m`, yellow then red near `freeEnergyWarningPct` (`freeEnergyBattery`).
+- **Session summary**: on exit, a notice with the session's energy, cost, and cache savings (`sessionSummary`).
 - **`/usage` and `omp usage`**: the subscription, daily free-energy, and credit limits from `/v1/quota`. Energy pools report percent used, with the kWh amount in the limit label; OMP has no kWh usage unit.
 - **Status line**: add `usage` to `statusLine.leftSegments` or `statusLine.rightSegments` in OMP's settings to show the energy quota percentage.
 
@@ -90,6 +95,8 @@ Toggle the current model between standard and flex serving:
 
 Flex models run on the same hardware at discounted prices, admitted on spare capacity; a non-streaming request to a `-flex` model silently falls back to standard tier and standard price.
 
+When the quota you are spending (daily free energy, then subscription energy, then credits) drops to `flexNudgePct` or below, a widget above the editor suggests the flex variant of the current model. Press `ctrl+alt+f` to switch. Turn it off with `flexNudge`.
+
 ### Quota Warnings
 
 When enabled, the extension notifies you when credits or energy are running low. With an active subscription, only energy warnings fire (credits are on-demand top-up only).
@@ -104,6 +111,9 @@ Configure features with the OMP plugin settings: `/settings` → **Plugins** →
 - **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
 - **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
 - **Energy status** (`energyStatus`): Show/hide the live session energy (kWh) in the footer
+- **Energy visuals** (`energyWorkingMessage`, `energySparkline`, `freeEnergyBattery`, `sessionSummary`): Toggle each energy visual described in [Energy in OMP](#energy-in-omp)
+- **Quota history tab** (`quotaHistoryTab`): Show/hide the History tab in `/neuralwatt:quota`
+- **Flex nudge** (`flexNudge`, `flexNudgePct`): Toggle and threshold for the flex suggestion
 
 Global values live in OMP's plugin runtime settings; per-project overrides go in `.omp/plugin-overrides.json`. Changes apply on `/reload`.
 
