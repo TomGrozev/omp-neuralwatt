@@ -55,8 +55,8 @@ export async function fetchNeuralwattModels(
       apiKey,
       combined,
       {
-        Referer: "https://pi.dev",
-        "X-Title": "npm:@aliou/pi-neuralwatt",
+        Referer: "https://omp.sh",
+        "X-Title": "npm:omp-neuralwatt",
       },
     );
 

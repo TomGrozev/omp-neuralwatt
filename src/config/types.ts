@@ -36,10 +36,10 @@ export interface NeuralwattProviderConfig {
   api?: NeuralwattApi;
 
   /**
-   * Fallback base URL for Neuralwatt API calls, used only by models that
-   * carry no baseUrl of their own (models.json, custom providers, and proxy
-   * routing all take precedence) and by the extension's own catalog and
-   * quota fetches. Defaults to the direct upstream.
+   * Base URL for Neuralwatt API calls, used by the provider, catalog, and
+   * quota fetches. Defaults to the direct upstream. OMP forces the provider
+   * base onto every registered model; the stream wrapper adjusts each api
+   * surface from it.
    */
   apiBaseUrl?: string;
 }

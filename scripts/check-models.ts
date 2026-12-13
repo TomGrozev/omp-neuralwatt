@@ -51,7 +51,7 @@ async function fetchApiModels(): Promise<NeuralwattApiModel[]> {
     signal: AbortSignal.timeout(15_000),
     headers: {
       Referer: "https://github.com/aliou/pi-neuralwatt",
-      "X-Title": "npm:@aliou/pi-neuralwatt",
+      "X-Title": "npm:omp-neuralwatt",
     },
   });
 

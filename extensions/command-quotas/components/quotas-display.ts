@@ -1,8 +1,5 @@
-import { truncateToWidth } from "@aliou/pi-utils-ui";
-import type { Theme } from "@earendil-works/pi-coding-agent";
-import { DynamicBorder } from "@earendil-works/pi-coding-agent";
-import type { Component, TUI } from "@earendil-works/pi-tui";
-import { Loader, matchesKey } from "@earendil-works/pi-tui";
+import type { ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
+import { truncate } from "@oh-my-pi/pi-tui/text/width";
 import type { NeuralwattQuotas } from "../../../src/types/quota-api";
 import { freeEnergyPeriodKwh } from "../free-energy-history";
 import {
@@ -16,50 +13,61 @@ type QuotasState =
   | { type: "error"; message: string }
   | { type: "loaded"; quotas: NeuralwattQuotas };
 
-export class QuotasComponent implements Component {
+const SPINNER_INTERVAL_MS = 80;
+/** Used when the theme ships no spinner frame set. */
+const FALLBACK_SPINNER_FRAMES = ["\u280b", "\u2819", "\u2839", "\u2838"];
+
+export class QuotasComponent {
   private state: QuotasState = { type: "loading" };
-  private theme: Theme;
-  private tui: TUI;
+  private theme: ExtensionTheme;
+  private requestRender: () => void;
   private onClose: () => void;
   private onRefetch: () => void;
-  private loader: Loader | null = null;
+  private spinner: NodeJS.Timeout | null = null;
+  private frame = 0;
+  private frames: readonly string[];
   private activeTab = 0;
 
   constructor(
-    theme: Theme,
-    tui: TUI,
+    theme: ExtensionTheme,
+    requestRender: () => void,
     onClose: () => void,
     onRefetch: () => void,
   ) {
     this.theme = theme;
-    this.tui = tui;
+    this.requestRender = requestRender;
     this.onClose = onClose;
     this.onRefetch = onRefetch;
-    this.startLoader();
+    this.frames =
+      theme.symbols.spinnerFrames.length > 0
+        ? theme.symbols.spinnerFrames
+        : FALLBACK_SPINNER_FRAMES;
+    this.startSpinner();
   }
 
-  private startLoader(): void {
-    this.loader = new Loader(
-      this.tui,
-      (s: string) => this.theme.fg("accent", s),
-      (s: string) => this.theme.fg("muted", s),
-      "Fetching quota...",
-    );
+  private startSpinner(): void {
+    this.frame = 0;
+    this.spinner = setInterval(() => {
+      this.frame++;
+      this.requestRender();
+    }, SPINNER_INTERVAL_MS);
   }
 
-  destroy(): void {
-    this.loader?.stop();
-    this.loader = null;
+  private stopSpinner(): void {
+    if (this.spinner === null) return;
+    clearInterval(this.spinner);
+    this.spinner = null;
+  }
+
+  dispose(): void {
+    this.stopSpinner();
   }
 
   setState(state: QuotasState): void {
+    this.stopSpinner();
     if (state.type === "loading") {
-      this.loader?.stop();
-      this.startLoader();
+      this.startSpinner();
       this.activeTab = 0;
-    } else if (this.state.type === "loading") {
-      this.loader?.stop();
-      this.loader = null;
     }
     this.state = state;
   }
@@ -73,71 +81,95 @@ export class QuotasComponent implements Component {
       : ["Credits", "Usage & Key"];
   }
 
-  handleInput(data: string): boolean {
-    if (matchesKey(data, "escape") || data === "q") {
+  handleInput(data: string): void {
+    if (data === "q" || data === "\u001b") {
       this.onClose();
-      return true;
+      return;
     }
     if (data === "r") {
       this.onRefetch();
-      return true;
+      return;
+    }
+    if (data.length === 1 && data >= "1" && data <= "9") {
+      const index = Number(data) - 1;
+      if (index < this.tabs().length) this.selectTab(index);
+      return;
     }
     const tabCount = this.tabs().length;
-    if (tabCount > 1) {
-      if (data === "\t") {
-        this.activeTab = (this.activeTab + 1) % tabCount;
-        return true;
-      }
-      if (data === "\x1b[Z" || data === "\x1b[2Z") {
-        this.activeTab = (this.activeTab - 1 + tabCount) % tabCount;
-        return true;
-      }
+    if (tabCount <= 1) return;
+    if (data === "\t" || data === "tab") {
+      this.selectTab((this.activeTab + 1) % tabCount);
+    } else if (data === "\u001b[Z" || data === "\u001b[2Z") {
+      this.selectTab((this.activeTab - 1 + tabCount) % tabCount);
+    } else if (data === "\u001b[C" || data === "\u001bOC") {
+      this.selectTab((this.activeTab + 1) % tabCount);
+    } else if (data === "\u001b[D" || data === "\u001bOD") {
+      this.selectTab((this.activeTab - 1 + tabCount) % tabCount);
     }
-    return false;
+  }
+
+  private selectTab(index: number): void {
+    if (index === this.activeTab) return;
+    this.activeTab = index;
+    this.requestRender();
   }
 
   render(width: number): string[] {
     const lines: string[] = [];
-    const border = new DynamicBorder((s: string) => this.theme.fg("border", s));
     const contentWidth = Math.max(1, width - 4);
 
-    lines.push(...border.render(width));
+    lines.push(this.borderRow(width));
     lines.push(
-      truncateToWidth(
+      truncate(
         ` ${this.theme.fg("accent", this.theme.bold("Neuralwatt API Quota"))}`,
         width,
+        "",
       ),
     );
 
     switch (this.state.type) {
-      case "loading":
-        if (this.loader) {
-          lines.push(...this.loader.render(width));
-        } else {
-          lines.push(this.theme.fg("muted", "  Fetching quota..."));
-        }
-        break;
-      case "error":
-        lines.push(this.theme.fg("error", `  ${this.state.message}`));
-        break;
-      case "loaded": {
-        const tabLines = this.renderLoaded(
-          this.state.quotas,
-          contentWidth,
-          width,
+      case "loading": {
+        const frame = this.frames[this.frame % this.frames.length];
+        lines.push(
+          truncate(
+            `  ${this.theme.fg("accent", frame)} ${this.theme.fg("muted", "Fetching quota...")}`,
+            width,
+            "",
+          ),
         );
-        lines.push(...tabLines);
         break;
       }
+      case "error":
+        lines.push(
+          truncate(
+            this.theme.fg("error", `  ${this.state.message}`),
+            width,
+            "",
+          ),
+        );
+        break;
+      case "loaded":
+        lines.push(
+          ...this.renderLoaded(this.state.quotas, contentWidth, width),
+        );
+        break;
     }
 
     lines.push("");
     const hints = ["r refresh", "q/Esc close"];
     if (this.tabs().length > 1) hints.push("Tab/Shift+Tab switch tab");
     lines.push(this.theme.fg("dim", `  ${hints.join("  ")}`));
-    lines.push(...border.render(width));
+    lines.push(this.borderRow(width));
 
     return lines;
+  }
+
+  private borderRow(width: number): string {
+    return truncate(
+      this.theme.fg("border", "\u2500".repeat(Math.max(0, width))),
+      width,
+      "",
+    );
   }
 
   private renderLoaded(
@@ -147,12 +179,13 @@ export class QuotasComponent implements Component {
   ): string[] {
     const lines: string[] = [];
     const tabs = this.tabs();
+    const activeTab = Math.min(this.activeTab, tabs.length - 1);
 
     // Render tab bar with bg highlight on active tab
     lines.push("");
     const tabParts = tabs.map((label, idx) => {
       const fullLabel = ` ${label} `;
-      if (idx === this.activeTab) {
+      if (idx === activeTab) {
         return this.theme.bg(
           "selectedBg",
           this.theme.fg("accent", this.theme.bold(fullLabel)),
@@ -160,7 +193,7 @@ export class QuotasComponent implements Component {
       }
       return this.theme.fg("dim", fullLabel);
     });
-    lines.push(truncateToWidth(`  ${tabParts.join("  ")}`, maxWidth));
+    lines.push(truncate(`  ${tabParts.join("  ")}`, maxWidth, ""));
 
     // Render content for each tab, equalize heights, show active
     const allTabContent = tabs.map((label) => {
@@ -191,10 +224,8 @@ export class QuotasComponent implements Component {
       while (tabLines.length < maxLen) tabLines.push("");
     }
 
-    lines.push(...allTabContent[this.activeTab]);
+    lines.push(...(allTabContent[activeTab] ?? []));
 
     return lines;
   }
-
-  invalidate(): void {}
 }

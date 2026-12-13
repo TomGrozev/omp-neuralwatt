@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { toggleFlexMode } from "./flex-mode";
 
 export function registerFlexModeCommand(pi: ExtensionAPI): void {
@@ -15,9 +15,7 @@ export function registerFlexModeCommand(pi: ExtensionAPI): void {
           return;
         case "unresolved-model":
           ctx.ui.notify(
-            result.virtual
-              ? "Neuralwatt: flex mode requires a routed virtual model"
-              : "Neuralwatt: flex mode requires a selected model",
+            "Neuralwatt: flex mode requires a selected model",
             "error",
           );
           return;

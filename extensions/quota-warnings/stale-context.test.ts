@@ -6,8 +6,8 @@
  * `currentContext` and dereferenced `currentContext.model` inside the
  * shared-bus `neuralwatt:quotas:updated` handler. After a session is
  * replaced (newSession/fork/switchSession/reload), pi invalidates the old
- * session-bound ctx — the `.model` getter calls
- * `ExtensionRunner.assertActive()`, which throws.
+ * session-bound ctx - the `.model` getter throws once the host has replaced
+ * the session.
  *
  * The fix: no module-level ctx. The extension subscribes to the quota event
  * in `session_start` (capturing the fresh ctx in the closure) and
@@ -15,16 +15,12 @@
  * ctx and is re-armed with the replacement session's ctx on the next
  * `session_start`.
  *
- * This test loads the REAL extension factory and drives it with the REAL
- * `ExtensionRunner` (so `ctx.model` truly delegates to
- * `runner.assertActive()`) and the REAL `createEventBus()`. No ctx mocks.
+ * This test loads the REAL extension factory and drives it with a session
+ * context that throws on `.model` once invalidated, and the REAL
+ * `EventBus()`. No ctx mocks beyond that staleness guard.
  */
-import {
-  createEventBus,
-  type ExtensionAPI,
-  type ExtensionContext,
-  ExtensionRunner,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   NEURALWATT_CONFIG_UPDATED_EVENT,
@@ -32,17 +28,30 @@ import {
 } from "../../src/events";
 import factory from "./index";
 
-/** A real ExtensionRunner, like the one pi creates per session. */
-function createRunner(): ExtensionRunner {
-  return new ExtensionRunner(
-    [], // no extensions registered on the runner itself
-    // runtime: only `invalidate` is touched (by runner.invalidate); context
-    // getters we exercise (model) live on the runner itself.
-    { invalidate: () => {} } as never,
-    ".",
-    {} as never, // sessionManager
-    {} as never, // modelRegistry
-  );
+/** Stands in for one session's bound context: reading `model` after the
+ * session is replaced throws, as the host's session-bound ctx does. */
+interface FakeSession {
+  createContext(): ExtensionContext;
+  invalidate(): void;
+}
+
+function createSession(): FakeSession {
+  let invalidated = false;
+  return {
+    createContext(): ExtensionContext {
+      return {
+        hasUI: true,
+        ui: { notify: () => {} },
+        get model() {
+          if (invalidated) throw new Error("session context is stale");
+          return undefined;
+        },
+      } as unknown as ExtensionContext;
+    },
+    invalidate() {
+      invalidated = true;
+    },
+  };
 }
 
 /** Minimal real shared bus, plus a `pi` stub that captures every handler the
@@ -50,7 +59,7 @@ function createRunner(): ExtensionRunner {
  * stub returns an unsubscribe fn that detaches from BOTH the captured
  * handler list and the real bus, mirroring `EventBus.on()`. */
 function setup() {
-  const bus = createEventBus();
+  const bus = new EventBus();
 
   const lifecycleHandlers = new Map<
     string,
@@ -118,7 +127,7 @@ describe("issue #53 — stale ExtensionContext in quota-warnings", () => {
     await dispatch(NEURALWATT_CONFIG_UPDATED_EVENT, CONFIG_PAYLOAD);
 
     // First session: session_start arms the quota handler with its ctx.
-    const ctx = createRunner().createContext(); // real ctx: .model -> assertActive()
+    const ctx = createSession().createContext(); // .model throws once stale
     await feed("session_start", null, ctx);
 
     // Session replacement: the old runtime emits session_shutdown, then pi
@@ -142,13 +151,13 @@ describe("issue #53 — stale ExtensionContext in quota-warnings", () => {
     await factory(pi);
     await dispatch(NEURALWATT_CONFIG_UPDATED_EVENT, CONFIG_PAYLOAD);
 
-    const oldRunner = createRunner();
-    await feed("session_start", null, oldRunner.createContext());
-    await feed("session_shutdown", null, oldRunner.createContext());
-    oldRunner.invalidate(); // old ctx is now stale and would throw on access
+    const oldSession = createSession();
+    await feed("session_start", null, oldSession.createContext());
+    await feed("session_shutdown", null, oldSession.createContext());
+    oldSession.invalidate(); // old ctx is now stale and would throw on access
 
-    // Replacement session: a fresh runner/ctx re-arms the handler.
-    const newCtx = createRunner().createContext();
+    // Replacement session: a fresh ctx re-arms the handler.
+    const newCtx = createSession().createContext();
     await feed("session_start", null, newCtx);
 
     // Exactly one live handler, bound to the fresh ctx: no throw.
@@ -164,8 +173,8 @@ describe("issue #53 — stale ExtensionContext in quota-warnings", () => {
 
     // Two session_start events without an intervening session_shutdown
     // (defensive: session_start must replace, not stack, the subscription).
-    await feed("session_start", null, createRunner().createContext());
-    await feed("session_start", null, createRunner().createContext());
+    await feed("session_start", null, createSession().createContext());
+    await feed("session_start", null, createSession().createContext());
 
     await expect(
       dispatch(NEURALWATT_QUOTAS_UPDATED_EVENT, QUOTA_PAYLOAD),

@@ -136,7 +136,7 @@ function formatRateLimitError(info: NeuralwattRateLimitInfo): string {
  * Normalize Neuralwatt rate-limit errors so the user sees which layer
  * triggered the 429 and what to do about it.
  *
- * Without this, Pi shows a generic "Too Many Requests" because the
+ * Without this, OMP shows a generic "Too Many Requests" because the
  * Neuralwatt 429 response body is empty — all diagnostics are in the
  * response headers.
  */

@@ -1,13 +1,13 @@
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { ModelRegistry } from "@oh-my-pi/pi-coding-agent";
 
 const PROVIDER_ID = "neuralwatt";
 
 /**
- * Get the Neuralwatt API key through Pi's auth handling.
+ * Get the Neuralwatt API key through OMP's credential resolution.
  *
  * Resolution order:
  * 1. Runtime override (CLI --api-key)
- * 2. auth.json entry for "neuralwatt"
+ * 2. Stored provider credential (login / auth file)
  * 3. Environment variable NEURALWATT_API_KEY
  */
 export async function getNeuralwattApiKey(

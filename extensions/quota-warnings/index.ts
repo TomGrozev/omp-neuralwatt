@@ -1,8 +1,4 @@
-import { bindProjectConfig } from "@aliou/pi-utils-settings";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import {
   NEURALWATT_CONFIG_UPDATED_EVENT,
   NEURALWATT_EXTENSIONS_REGISTER_EVENT,
@@ -16,7 +12,6 @@ import { checkQuotas, clearAlertState } from "./notifier";
 
 export default async function (pi: ExtensionAPI) {
   await configLoader.load();
-  bindProjectConfig(pi, configLoader);
 
   let enabled = configLoader.getConfig().quotaWarnings.enabled;
   let currentProvider: string | undefined;
@@ -33,11 +28,11 @@ export default async function (pi: ExtensionAPI) {
   });
 
   // The quota handler runs on the shared event bus, so it must only touch a
-  // session ctx captured by a live session-scoped subscription: pi
+  // session ctx captured by a live session-scoped subscription: the host
   // invalidates session-bound ctx after session replacement (newSession/
-  // fork/switchSession/reload), and dereferencing a stale ctx throws. We
-  // subscribe in session_start (capturing the fresh ctx in the closure) and
-  // unsubscribe in session_shutdown, before the ctx can go stale.
+  // fork/switchSession/reload). We subscribe in session_start (capturing the
+  // fresh ctx in the closure) and unsubscribe in session_shutdown, before the
+  // ctx can go stale.
   function handleQuotas(ctx: ExtensionContext, data: unknown): void {
     if (!enabled) return;
     if (!data || typeof data !== "object") return;
@@ -48,7 +43,6 @@ export default async function (pi: ExtensionAPI) {
   }
 
   pi.on("session_start", async (_event, ctx) => {
-    enabled = configLoader.getConfig().quotaWarnings.enabled;
     unsubscribeQuotas?.();
     currentProvider = ctx.model?.provider;
     unsubscribeQuotas = pi.events.on(NEURALWATT_QUOTAS_UPDATED_EVENT, (data) =>
@@ -59,8 +53,11 @@ export default async function (pi: ExtensionAPI) {
     clearAlertState();
   });
 
-  pi.on("model_select", (_event, ctx) => {
-    currentProvider = ctx.model?.provider;
+  // omp delivers no model-selection event to extensions. Observe the live
+  // session model at each turn boundary instead.
+  pi.on("turn_start", (_event, ctx) => {
+    const provider = ctx.model?.provider;
+    if (provider !== currentProvider) currentProvider = provider;
   });
 
   pi.on("session_before_switch", (_event, ctx) => {

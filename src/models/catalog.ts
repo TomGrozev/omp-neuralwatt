@@ -1,12 +1,11 @@
+import type { OpenAICompat } from "@oh-my-pi/pi-ai";
 import type { NeuralwattApiModel } from "../types/models-api";
 import {
   buildThinkingLevelMap,
   NEURALWATT_SYSTEM_ONE_API,
   type NeuralwattClassifierModel,
   type NeuralwattCompiledModel,
-  type ProviderChatModelConfig,
   resolveMaxTokens,
-  type ThinkingLevelMap,
 } from "./build";
 import { NEURALWATT_CLASSIFIERS, NEURALWATT_MODELS } from "./public-models";
 
@@ -14,10 +13,20 @@ export type NeuralwattChatModel = NeuralwattCompiledModel;
 
 export type NeuralwattModel = NeuralwattChatModel | NeuralwattClassifierModel;
 
+/**
+ * Port for fetching `/v1/models`; kept beside the catalog builder it feeds so
+ * `omp.ts` can type its dynamic-model fetcher without depending on the refresh
+ * layer OMP now owns.
+ */
+export type FetchNeuralwattApiModels = (
+  apiKey: string | undefined,
+  signal?: AbortSignal,
+) => Promise<readonly NeuralwattApiModel[]>;
+
 export function isNeuralwattClassifierModel(
   model: NeuralwattModel,
 ): model is NeuralwattClassifierModel {
-  return model.type === "classifier";
+  return "type" in model && model.type === "classifier";
 }
 
 export function partitionNeuralwattModels(models: readonly NeuralwattModel[]): {
@@ -37,15 +46,12 @@ export function partitionNeuralwattModels(models: readonly NeuralwattModel[]): {
 }
 
 // Chat-template thinking: the API exposes a `reasoning` block, but the
-// underlying mechanism is chat_template_kwargs, so Pi needs the mapping.
-const COMPAT_OVERRIDES: Partial<
-  Record<string, Partial<NonNullable<ProviderChatModelConfig["compat"]>>>
-> = {
+// underlying mechanism is chat_template_kwargs, so the OpenAI-compatible
+// transport needs the mapping (and the `enable_thinking` toggle).
+const COMPAT_OVERRIDES: Partial<Record<string, OpenAICompat>> = {
   "Qwen/Qwen3.8-27B-FP8": {
-    thinkingFormat: "chat-template",
-    chatTemplateKwargs: {
-      enable_thinking: { $var: "thinking.enabled" },
-    },
+    thinkingFormat: "qwen-chat-template",
+    reasoningDisableMode: "qwen-template-false",
   },
 };
 
@@ -73,6 +79,7 @@ function apiModelToClassifierModel(
       cacheWrite: meta.pricing.cached_output_per_million ?? 0,
     },
     contextWindow: model.max_model_len,
+    maxTokens: model.max_model_len,
   };
 }
 
@@ -87,7 +94,7 @@ function apiModelToProviderModel(
 
   const reasoning = meta.capabilities.reasoning;
 
-  const compat: NonNullable<ProviderChatModelConfig["compat"]> = {
+  const compat: OpenAICompat = {
     supportsDeveloperRole: meta.capabilities.developer_role,
     maxTokensField: "max_tokens",
     ...COMPAT_OVERRIDES[model.id],
@@ -95,7 +102,7 @@ function apiModelToProviderModel(
 
   const contextWindow = model.max_model_len;
 
-  const result: NeuralwattModel = {
+  const result: NeuralwattChatModel = {
     id: model.id,
     name: meta.display_name ?? model.id,
     reasoning,
@@ -114,32 +121,13 @@ function apiModelToProviderModel(
   };
 
   if (reasoning) {
-    result.thinkingLevelMap = buildThinkingLevelMap(
-      meta.reasoning,
-    ) as ThinkingLevelMap;
+    result.thinkingLevelMap = buildThinkingLevelMap(meta.reasoning);
     // Kept for anthropic-messages stamping, which resolves levels through
     // `effort_aliases`.
     result.reasoningContract = meta.reasoning;
   }
 
   return result;
-}
-
-const SERVED_TASKS = ["chat", "completions", "decision"] as const;
-
-export function isServedApiModel(
-  model: NeuralwattApiModel,
-): model is NeuralwattApiModel & {
-  metadata: NonNullable<NeuralwattApiModel["metadata"]>;
-} {
-  const meta = model.metadata;
-  return (
-    !!meta &&
-    !meta.deprecated &&
-    !meta.pricing.pricing_tbd &&
-    (!meta.capabilities.task ||
-      (SERVED_TASKS as readonly string[]).includes(meta.capabilities.task))
-  );
 }
 
 export function buildNeuralwattProviderModels(): NeuralwattModel[] {
@@ -149,21 +137,33 @@ export function buildNeuralwattProviderModels(): NeuralwattModel[] {
   ];
 }
 
+/** Tasks the chat and classifier surfaces serve; others are dropped. */
+const SERVED_TASKS = ["chat", "completions", "decision"] as const;
+
+export function isServedApiModel(
+  model: NeuralwattApiModel,
+): model is NeuralwattApiModel & {
+  metadata: NonNullable<NeuralwattApiModel["metadata"]>;
+} {
+  const meta = model.metadata;
+  return (
+    Boolean(meta) &&
+    !meta?.deprecated &&
+    !meta?.pricing.pricing_tbd &&
+    (!meta?.capabilities.task ||
+      (SERVED_TASKS as readonly string[]).includes(meta.capabilities.task))
+  );
+}
+
 export function buildNeuralwattProviderModelsFromApi(
   apiModels: readonly NeuralwattApiModel[],
 ): NeuralwattModel[] {
   const models = apiModels
     .filter(isServedApiModel)
     .map((m) =>
-      m.metadata?.capabilities.task === "decision"
+      m.metadata.capabilities.task === "decision"
         ? apiModelToClassifierModel(m)
         : apiModelToProviderModel(m),
     );
   return models;
-}
-
-export function buildNeuralwattProviderModelsFromStore(
-  storedModels: readonly NeuralwattModel[],
-): NeuralwattModel[] {
-  return storedModels.map((model) => ({ ...model }));
 }

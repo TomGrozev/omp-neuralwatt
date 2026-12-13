@@ -2,9 +2,9 @@ import {
   buildNeuralwattFamily,
   NEURALWATT_SYSTEM_ONE_API,
   type NeuralwattClassifierModel,
+  type NeuralwattCompiledModel,
   type NeuralwattModelFamily,
   type NeuralwattVariantSpec,
-  type ProviderChatModelConfig,
 } from "./build";
 
 // Public models returned by https://api.neuralwatt.com/v1/models.
@@ -13,7 +13,7 @@ import {
 //
 // Each reasoning family snapshots its `reasoning.supported_efforts`,
 // `reasoning.mandatory`, and `reasoning.effort_aliases` from the API;
-// `buildThinkingLevelMap` turns that into the Pi thinking level map by
+// `buildThinkingLevelMap` turns that into the OMP thinking level map by
 // identity (no aliasing), while the anthropic-messages surface map resolves
 // unsupported levels through the aliases. See `models.test.ts` for the drift
 // check against the live catalog.
@@ -411,7 +411,7 @@ const FAMILIES: [NeuralwattModelFamily, NeuralwattVariantSpec[]][] = [
 // `costMultiplier: 0.65` per variant.
 // https://docs.neuralwatt.com/guides/flex-tier.md
 
-export const NEURALWATT_MODELS: ProviderChatModelConfig[] = FAMILIES.flatMap(
+export const NEURALWATT_MODELS: NeuralwattCompiledModel[] = FAMILIES.flatMap(
   ([family, variants]) => buildNeuralwattFamily(family, variants),
 );
 
@@ -426,6 +426,7 @@ export const NEURALWATT_CLASSIFIERS: NeuralwattClassifierModel[] = [
     input: ["text", "image"],
     cost: { input: 0.18, output: 0, cacheRead: 0.018, cacheWrite: 0 },
     contextWindow: 65521,
+    maxTokens: 65521,
   },
   {
     type: "classifier",
@@ -435,6 +436,7 @@ export const NEURALWATT_CLASSIFIERS: NeuralwattClassifierModel[] = [
     input: ["text"],
     cost: { input: 0.18, output: 0, cacheRead: 0.018, cacheWrite: 0 },
     contextWindow: 32753,
+    maxTokens: 32753,
   },
   {
     type: "classifier",
@@ -444,5 +446,6 @@ export const NEURALWATT_CLASSIFIERS: NeuralwattClassifierModel[] = [
     input: ["text"],
     cost: { input: 0.18, output: 0, cacheRead: 0.018, cacheWrite: 0 },
     contextWindow: 32753,
+    maxTokens: 32753,
   },
 ];

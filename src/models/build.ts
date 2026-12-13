@@ -1,27 +1,20 @@
-import type { Api, ClassifierModel, Model } from "@earendil-works/pi-ai";
+import type { OpenAICompat } from "@oh-my-pi/pi-ai";
+import type { ProviderModelConfig } from "@oh-my-pi/pi-coding-agent";
 import type {
   NeuralwattApiModelReasoning,
   NeuralwattReasoningEffort,
 } from "../types/models-api";
 
-export type ProviderChatModelConfig = Omit<
-  Model<Api>,
-  "api" | "provider" | "baseUrl"
-> & { baseUrl?: string };
-
-export type ProviderClassifierModelConfig = Omit<
-  ClassifierModel<"typesafe-system-one">,
-  "api" | "provider" | "baseUrl"
-> & { baseUrl?: string };
-
 export const NEURALWATT_SYSTEM_ONE_API = "typesafe-system-one" as const;
 
-export type NeuralwattClassifierModel = ProviderClassifierModelConfig & {
-  api: typeof NEURALWATT_SYSTEM_ONE_API;
+/** Classifier models carry no `thinking` surface; the marker routes them to the judge runner. */
+export type NeuralwattClassifierModel = ProviderModelConfig & {
+  type: "classifier";
 };
 
-export type ThinkingLevelMap = NonNullable<
-  ProviderChatModelConfig["thinkingLevelMap"]
+export type ThinkingLevelMap = Record<
+  "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max",
+  string | null
 >;
 
 /**
@@ -29,7 +22,8 @@ export type ThinkingLevelMap = NonNullable<
  * retained for anthropic-messages map derivation. Rides the models store
  * (JSON passthrough); stripped from stamped runtime models.
  */
-export type NeuralwattCompiledModel = ProviderChatModelConfig & {
+export type NeuralwattCompiledModel = ProviderModelConfig & {
+  thinkingLevelMap?: ThinkingLevelMap;
   reasoningContract?: NeuralwattReasoningMapSource;
 };
 
@@ -48,7 +42,7 @@ export interface NeuralwattModelFamily {
   vision: boolean;
   /**
    * Reasoning contract snapshot from `/v1/models` for reasoning variants.
-   * `buildThinkingLevelMap` turns it into the Pi thinking level map.
+   * `buildThinkingLevelMap` turns it into the OMP thinking level map.
    */
   reasoningMetadata?: NeuralwattReasoningMapSource;
 }
@@ -76,7 +70,7 @@ export interface NeuralwattVariantSpec {
 }
 
 /**
- * Subset of the API reasoning block needed to build the Pi thinking level map.
+ * Subset of the API reasoning block needed to build the OMP thinking level map.
  * Kept narrow so public snapshots stay small and offline-friendly.
  */
 export type NeuralwattReasoningMapSource = Pick<
@@ -85,9 +79,9 @@ export type NeuralwattReasoningMapSource = Pick<
 >;
 
 /**
- * Build the Pi thinking level map from the Neuralwatt reasoning contract.
+ * Build the OMP thinking level map from the Neuralwatt reasoning contract.
  *
- * Pure identity mapping: a Pi level is enabled iff it appears in
+ * Pure identity mapping: an OMP level is enabled iff it appears in
  * `supported_efforts` (mapped to its own name), `null` otherwise. `off` maps to
  * `"none"` when the model permits disabling reasoning (`!mandatory` and
  * `"none"` is supported).
@@ -124,7 +118,7 @@ export function buildThinkingLevelMap(
 /**
  * Thinking level map for the anthropic-messages surface. vLLM's
  * `output_config.effort` accepts only the model's native efforts, so
- * unsupported Pi levels resolve through `effort_aliases` (or `null`). A level
+ * unsupported OMP levels resolve through `effort_aliases` (or `null`). A level
  * may resolve to `"none"` — off on this surface, handled by the payload
  * injector in `api/anthropic-messages.ts`.
  */
@@ -142,7 +136,7 @@ export function buildAnthropicThinkingLevelMap(
   };
 
   return {
-    // "none" is a marker so pi-ai enables the off path (off !== null);
+    // "none" is a marker so OMP enables the off path (off !== null);
     // vLLM rejects it on the wire, so the injector never sends it verbatim.
     off: !mandatory && supported.has("none") ? "none" : null,
     minimal: resolve("minimal"),
@@ -173,7 +167,7 @@ export function buildNeuralwattModel(
 ): NeuralwattCompiledModel {
   const vision = variant.vision ?? family.vision;
 
-  const compat: NonNullable<ProviderChatModelConfig["compat"]> = {
+  const compat: OpenAICompat = {
     supportsDeveloperRole: false,
     maxTokensField: "max_tokens",
   };

@@ -1,4 +1,8 @@
-# @aliou/pi-extension-template
+# Changelog
+
+## 0.1.0
+
+This release makes the package an OMP-only fork of [pi-neuralwatt](https://github.com/aliou/pi-neuralwatt). It is based on the upstream project up to 0.22.2, with the Pi harness removed: the extensions now target OMP (`omp.extensions` in `package.json`), with the provider, flex-mode, quota command, and quota warnings loaded independently by OMP.
 
 ## 0.22.2
 

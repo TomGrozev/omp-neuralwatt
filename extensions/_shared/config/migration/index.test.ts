@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigLoader } from "@aliou/pi-utils-settings";
 import { afterEach, describe, expect, it } from "vitest";
 import packageJson from "../../../../package.json";
 import { DEFAULT_CONFIG } from "../../../../src/config/defaults";
@@ -9,6 +8,7 @@ import type {
   NeuralwattConfig,
   ResolvedNeuralwattConfig,
 } from "../../../../src/config/types";
+import { ConfigLoader } from "../loader";
 import {
   backupConfig,
   flatToNestedConfigMigration,
@@ -51,12 +51,12 @@ afterEach(async () => {
 
 describe("renameHiddenToEarlyAccessMigration", () => {
   const run = async (config: Record<string, unknown>) => {
-    const migrated = await renameHiddenToEarlyAccessMigration.run(
+    const result = await renameHiddenToEarlyAccessMigration.run(
       config as never,
       "neuralwatt.json",
       migrationContext,
     );
-    return migrated as Record<string, unknown>;
+    return result as Record<string, unknown>;
   };
 
   it("runs only when the pre-rename key is present", () => {
@@ -182,9 +182,10 @@ describe("flatToNestedConfigMigration", () => {
   });
 
   it("provides migration messages through ConfigLoader.drainMessages", async () => {
+    const cwd = process.cwd();
     const dir = await mkdtemp(join(tmpdir(), "neuralwatt-loader-"));
     tempDirs.push(dir);
-    const configDir = join(dir, ".pi/extensions");
+    const configDir = join(dir, ".omp/extensions");
     await mkdir(configDir, { recursive: true });
     await writeFile(
       join(configDir, "neuralwatt.json"),
@@ -192,21 +193,23 @@ describe("flatToNestedConfigMigration", () => {
       "utf-8",
     );
 
-    const loader = new ConfigLoader<NeuralwattConfig, ResolvedNeuralwattConfig>(
-      "neuralwatt",
-      DEFAULT_CONFIG,
-      {
+    try {
+      process.chdir(dir);
+      const loader = new ConfigLoader<
+        NeuralwattConfig,
+        ResolvedNeuralwattConfig
+      >("neuralwatt", DEFAULT_CONFIG, {
         scopes: ["local"],
         migrations: [flatToNestedConfigMigration as never],
-      },
-    );
+      });
 
-    await loader.load();
-    expect(loader.drainMessages()).toEqual([]);
-    await loader.loadProject({ cwd: dir, isProjectTrusted: () => true });
+      await loader.load();
 
-    expect(loader.drainMessages()).toEqual([
-      "Config migrated to the nested format. A backup was written next to the original config file.",
-    ]);
+      expect(loader.drainMessages()).toEqual([
+        "Config migrated to the nested format. A backup was written next to the original config file.",
+      ]);
+    } finally {
+      process.chdir(cwd);
+    }
   });
 });

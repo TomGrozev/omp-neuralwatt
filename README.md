@@ -1,8 +1,15 @@
-![banner](https://assets.aliou.me/github/aliou/pi-neuralwatt/banner.png)
+# Neuralwatt for OMP
 
-# Pi Neuralwatt Extension
+> This fork is OMP-only. Support for the Pi coding agent, including the legacy `pi`/`omp` host split, was dropped.
 
-A Pi extension that adds [Neuralwatt](https://portal.neuralwatt.com/auth/register?ref=NW-ALIOU-Q7MF) as a model provider, giving you access to open-source models through an OpenAI-compatible API with energy transparency.
+A suite of [OMP](https://omp.sh) extensions that adds [Neuralwatt](https://portal.neuralwatt.com/auth/register?ref=NW-ALIOU-Q7MF) as a model provider, giving you access to open-source models through an OpenAI-compatible API with energy transparency.
+
+The package ships four extensions, declared in `package.json` under `omp.extensions`; OMP loads each independently:
+
+- **provider**: registers the `neuralwatt` provider, its model catalog, login flow, and `/neuralwatt:settings`
+- **flex-mode**: `/neuralwatt:flex` toggles the current model between its standard and `-flex` variant
+- **command-quotas**: `/neuralwatt:quota` inspects your usage
+- **quota-warnings**: notifications when credits or energy run low
 
 ## Installation
 
@@ -10,41 +17,34 @@ A Pi extension that adds [Neuralwatt](https://portal.neuralwatt.com/auth/registe
 
 Sign up [here](https://portal.neuralwatt.com/auth/register?ref=NW-ALIOU-Q7MF) to get an API key (referral link).
 
-### Configure Credentials
-
-The extension uses Pi's credential storage. Add your API key to `~/.pi/agent/auth.json` (recommended):
-
-```json
-{
-  "neuralwatt": { "type": "api_key", "key": "your-api-key-here" }
-}
-```
-
-Or set environment variable:
-
-```bash
-export NEURALWATT_API_KEY="your-api-key-here"
-```
-
 ### Install Extension
 
+Install the package with your OMP package manager. OMP reads the `omp.extensions` list from the package's `package.json` and loads each extension from it, with no extra wiring needed.
+
 ```bash
-# From npm
-pi install npm:@aliou/pi-neuralwatt
-
-# From git
-pi install git:github.com/aliou/pi-neuralwatt
-
-# Local development
-pi -e ./extensions/provider/index.ts
+omp plugin install npm:omp-neuralwatt
 ```
+
+For local development, link the repository instead:
+
+```bash
+omp plugin link .
+```
+
+### Authenticate
+
+```bash
+omp login neuralwatt
+```
+
+Or in-session with `/login neuralwatt` (paste your API key; it is validated against the gateway and stored in OMP's credential store). `NEURALWATT_API_KEY` also works. A saved login takes precedence over the env var.
 
 ## Usage
 
 Once installed, select `neuralwatt` as your provider and pick a model:
 
 ```
-/model neuralwatt kimi-k3
+/model neuralwatt kimi-k3.1-pro
 ```
 
 ### API surface
@@ -52,7 +52,7 @@ Once installed, select `neuralwatt` as your provider and pick a model:
 Neuralwatt serves every model on two APIs. Pick one in `/neuralwatt:settings` → **API** (or set `provider.api` in the extension config):
 
 - `openai-completions` (default): the OpenAI-compatible `chat/completions` endpoint.
-- `anthropic-messages`: the Anthropic-compatible `POST /v1/messages` endpoint, which streams native tool use and thinking blocks.
+- `anthropic-messages`: the Anthropic-compatible `POST /v1/messages` endpoint (vLLM-backed), which streams native tool use and thinking blocks.
 
 Both use the same model ids. The setting applies on `/reload`. Cost, energy, and quota tracking work on both.
 
@@ -65,59 +65,48 @@ Check your API usage at a glance:
 ```
 
 The quota command shows three tabs:
-- **Subscription** (when subscribed): plan details, energy quota with progress bar, billing period
+- **Subscription** (when subscribed): plan details, energy quota with progress bar, billing period, daily free energy (when the promo block is present)
 - **Credits**: credit balance with progress bar, accounting method
 - **Usage & Key**: monthly usage (cost, requests, tokens, energy), API key info, key allowance, rate limits
 
-https://github.com/user-attachments/assets/a8994940-c467-4744-a0f2-833cb63923ff
+### Flex Mode
+
+Toggle the current model between standard and flex serving:
+
+```
+/neuralwatt:flex
+```
+
+Flex models run on the same hardware at discounted prices, admitted on spare capacity; a non-streaming request to a `-flex` model silently falls back to standard tier and standard price.
 
 ### Quota Warnings
 
 When enabled, the extension notifies you when credits or energy are running low. With an active subscription, only energy warnings fire (credits are on-demand top-up only).
 
-## Library use
-
-Use `@aliou/pi-neuralwatt/provider` outside the coding agent:
-
-Install the library with its runtime peers, `@earendil-works/pi-ai` and `typebox`.
-
-```ts
-import { InMemoryModelsStore } from "@earendil-works/pi-ai";
-import { createModels } from "@earendil-works/pi-ai/models";
-import createNeuralwattProvider from "@aliou/pi-neuralwatt/provider";
-
-const models = createModels({ modelsStore: new InMemoryModelsStore() });
-models.setProvider(
-  createNeuralwattProvider({
-    baseUrl: "https://gateway.example.com/v1",
-    provenance: { referer: "https://my-app.example" },
-  }),
-);
-await models.refresh();
-```
-
-All options are optional. Without credentials, the provider lists and refreshes the public catalog. `NEURALWATT_API_KEY` or a stored credential enables keyed models. The `X-NW-Conversation-ID` header comes from each request's `sessionId`. Set `provenance: { enabled: false }` to stop adding the `Referer` and conversation ID headers to inference requests.
-
 ## Settings
 
 Configure features with `/neuralwatt:settings`:
 
-- **API** — Choose between `openai-completions` (default) and `anthropic-messages`; applies on `/reload`
-- **API base URL** — Send requests to a different base URL, such as a gateway; empty uses the Neuralwatt API
-- **Quota command** — Show/hide `/neuralwatt:quota`
-- **Quota warnings** — Enable/disable low quota notifications
+- **API**: Choose between `openai-completions` (default) and `anthropic-messages`; applies on `/reload`
+- **API base URL**: Send requests to a different base URL, such as a gateway; empty uses the Neuralwatt API
+- **Quota command**: Show/hide `/neuralwatt:quota`
+- **Quota warnings**: Enable/disable low quota notifications
 
-The provider itself cannot be disabled — it is always loaded.
+The provider itself cannot be disabled; it is always loaded.
 
-## Model list
+## Configuration
 
-The extension ships a built-in model list, so it works offline on first start. Pi refreshes the catalog from the Neuralwatt API in the background (authenticated when an API key is configured, so key-scoped models appear too) and caches it in `~/.pi/agent/models-store.json`. `pi update --models` forces a refresh.
+Config lives in `<agent dir>/extensions/neuralwatt.json` globally and in the nearest ancestor `.omp/extensions/neuralwatt.json` per project. `/neuralwatt:settings` edits the global config. Existing flat config files are migrated to the nested shape automatically, with a backup written next to the migrated config.
+
+## Model catalog
+
+The extension registers a hardcoded public model list (`src/models/public-models.ts`) without network access, so it works offline on first start. OMP replaces that fallback with the live catalog by calling the provider's `fetchDynamicModels`, which fetches `/v1/models` (authenticated when an API key is configured, so key-scoped models appear too).
+
+To update the fallback table, run `pnpm check:models`, which compares the hardcoded definitions against the live API. See `.agents/skills/neuralwatt-models/SKILL.md` for the full workflow.
 
 ## Development
 
 ```bash
-git clone https://github.com/aliou/pi-neuralwatt.git
-cd pi-neuralwatt
 pnpm install
 pnpm run typecheck
 pnpm run lint
@@ -125,15 +114,17 @@ pnpm run test
 pnpm run check:models   # compare the built-in model list with the live API
 ```
 
-The pre-commit hook runs typecheck, lint, the lockfile check, and the changeset check. Releases use [Changesets](https://github.com/changesets/changesets).
-
 ## Requirements
 
-- Pi coding agent 1.4 or later
-- Neuralwatt API key (configured in `~/.pi/agent/auth.json` or via `NEURALWATT_API_KEY`)
+- OMP 19.2.1+
+- Neuralwatt API key (stored in OMP's credential store or via `NEURALWATT_API_KEY`)
 
 ## Links
 
 - [Neuralwatt](https://portal.neuralwatt.com/auth/register?ref=NW-ALIOU-Q7MF)
 - [Neuralwatt API Docs](https://docs.neuralwatt.com/quickstart.md)
-- [Pi Documentation](https://buildwithpi.ai/)
+- [OMP](https://omp.sh)
+
+## Credits
+
+This project is a fork of [pi-neuralwatt](https://github.com/aliou/pi-neuralwatt) (MIT), and builds on its original work.

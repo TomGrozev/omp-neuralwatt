@@ -1,4 +1,4 @@
-import type { Migration } from "@aliou/pi-utils-settings";
+import type { Migration } from "../loader";
 
 export {
   backupConfig,

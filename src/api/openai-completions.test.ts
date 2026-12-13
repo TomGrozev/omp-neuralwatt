@@ -1,32 +1,17 @@
 import type {
   AssistantMessage,
+  Context,
   Model,
+  OpenAICompat,
   SimpleStreamOptions,
-} from "@earendil-works/pi-ai";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
-import {
-  afterEach,
-  assert,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import {
-  NEURALWATT_BASE_URL,
-  NEURALWATT_PROVIDER_ID,
-  NEURALWATT_REQUEST_HEADERS,
-  NEURALWATT_TOOLS_OPT_OUT_HEADER,
-} from "../constants";
+} from "@oh-my-pi/pi-ai";
+import { createAssistantMessageEventStream } from "@oh-my-pi/pi-ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NEURALWATT_REQUEST_HEADERS } from "../constants";
 import type { NeuralwattChatModel } from "../models/catalog";
 import { NEURALWATT_MODELS } from "../models/public-models";
 import type { AnyStreamSimple } from "../stream-simple";
 import { createOpenAiCompletionsApi } from "./openai-completions";
-
-const optOutMock = vi.fn(() => false);
 
 const canonicalModel: NeuralwattChatModel = {
   id: "nw/static",
@@ -43,7 +28,7 @@ const reasoningModel: NeuralwattChatModel = {
   id: "nw/reasoning",
   reasoning: true,
   thinkingLevelMap: {
-    off: null,
+    off: "none",
     minimal: null,
     low: "low",
     medium: null,
@@ -52,8 +37,8 @@ const reasoningModel: NeuralwattChatModel = {
     max: "max",
   },
   reasoningContract: {
-    supported_efforts: ["max", "high", "low"],
-    mandatory: true,
+    supported_efforts: ["max", "high", "low", "none"],
+    mandatory: false,
   },
 };
 
@@ -63,42 +48,56 @@ describe("stamping", () => {
     reasoningModel,
   ]);
 
-  it("stamps api, baseUrl, and headers, dropping the retained contract", () => {
+  it("stamps api and headers, dropping internal reasoning metadata", () => {
     for (const model of stamped) {
       expect(model.api).toBe("openai-completions");
-      expect(model.provider).toBe(NEURALWATT_PROVIDER_ID);
-      expect(model.baseUrl).toBe(NEURALWATT_BASE_URL);
       expect(model.headers).toEqual(NEURALWATT_REQUEST_HEADERS);
       expect("reasoningContract" in model).toBe(false);
+      expect("thinkingLevelMap" in model).toBe(false);
     }
   });
-});
 
-function captureStreamSimpleOptions(options?: SimpleStreamOptions) {
-  const fake = vi.fn<AnyStreamSimple>(() =>
-    createAssistantMessageEventStream(),
-  );
-  createOpenAiCompletionsApi({
-    streamSimple: fake,
-    toolsOptOut: optOutMock,
-  }).streamSimple(
-    { id: "nw/static" } as Model<string>,
-    normalizeContext({ messages: [] }),
-    options,
-  );
-  return fake.mock.calls[0]?.[2];
-}
+  it("derives OMP thinking in least-to-most effort order", () => {
+    expect(stamped[0].thinking).toBeUndefined();
+    expect(stamped[1].thinking).toEqual({
+      mode: "effort",
+      efforts: ["low", "high", "max"],
+    });
+  });
+
+  it("encodes reasoning off as none-effort when the model allows it", () => {
+    const withOff = stamped[1]?.compat as OpenAICompat | undefined;
+    const withoutOff = stamped[0]?.compat as OpenAICompat | undefined;
+    expect(withOff?.reasoningDisableMode).toBe("none-effort");
+    // No off entry: OMP's default disable mode stays untouched.
+    expect(withoutOff?.reasoningDisableMode).toBeUndefined();
+  });
+
+  it("keeps a model-specific disable override", () => {
+    const [model] = createOpenAiCompletionsApi().stampModels([
+      {
+        ...reasoningModel,
+        compat: {
+          supportsDeveloperRole: false,
+          maxTokensField: "max_tokens",
+          thinkingFormat: "qwen-chat-template",
+          reasoningDisableMode: "qwen-template-false",
+        },
+      },
+    ]);
+    const compat = model?.compat as OpenAICompat | undefined;
+    expect(compat?.thinkingFormat).toBe("qwen-chat-template");
+    expect(compat?.reasoningDisableMode).toBe("qwen-template-false");
+  });
+});
 
 function captureStreamSimpleCall(options?: SimpleStreamOptions) {
   const fake = vi.fn<AnyStreamSimple>(() =>
     createAssistantMessageEventStream(),
   );
-  createOpenAiCompletionsApi({
-    streamSimple: fake,
-    toolsOptOut: optOutMock,
-  }).streamSimple(
-    { id: "nw/reasoning" } as Model<string>,
-    normalizeContext({ messages: [] }),
+  createOpenAiCompletionsApi({ streamSimple: fake }).streamSimple(
+    { id: "nw/reasoning" } as Model<Api>,
+    { messages: [] },
     options,
   );
   const captured = fake.mock.calls[0]?.[2]?.onPayload;
@@ -107,6 +106,8 @@ function captureStreamSimpleCall(options?: SimpleStreamOptions) {
     Promise.resolve(captured(body, fake.mock.calls[0]?.[0]));
 }
 
+type Api = Model["api"];
+
 interface TestBody {
   messages?: Array<Record<string, unknown>>;
   [key: string]: unknown;
@@ -114,28 +115,27 @@ interface TestBody {
 
 describe("reasoning replay injector", () => {
   it("renames replayed `reasoning` to `reasoning_content` on assistant messages", async () => {
-    const response = await captureStreamSimpleCall()({
+    const payload = await captureStreamSimpleCall()({
       messages: [
         { role: "user", content: "hi" },
         { role: "assistant", content: "ok", reasoning: "thinking text" },
         { role: "user", content: "done" },
       ],
     });
-    const result = response as TestBody;
+    const result = payload as TestBody;
     expect(result.messages?.[1]).toEqual({
       role: "assistant",
       content: "ok",
       reasoning_content: "thinking text",
     });
-    assert(result.messages?.[1]);
-    expect("reasoning" in result.messages[1]).toBe(false);
+    expect("reasoning" in (result.messages?.[1] ?? {})).toBe(false);
   });
 
   it("moves the field instead of copying it, so an empty reasoning_content never shadows the replay", async () => {
-    const response = await captureStreamSimpleCall()({
+    const payload = await captureStreamSimpleCall()({
       messages: [{ role: "assistant", content: "ok", reasoning: "t" }],
     });
-    const result = response as TestBody;
+    const result = payload as TestBody;
     expect(result.messages?.[0]).toEqual({
       role: "assistant",
       content: "ok",
@@ -149,7 +149,7 @@ describe("reasoning replay injector", () => {
   });
 
   it("keeps an existing non-empty reasoning_content and drops the duplicate", async () => {
-    const response = await captureStreamSimpleCall()({
+    const payload = await captureStreamSimpleCall()({
       messages: [
         {
           role: "assistant",
@@ -159,7 +159,7 @@ describe("reasoning replay injector", () => {
         },
       ],
     });
-    const result = response as TestBody;
+    const result = payload as TestBody;
     expect(result.messages?.[0]).toEqual({
       role: "assistant",
       content: "ok",
@@ -180,8 +180,8 @@ describe("reasoning replay injector", () => {
         { role: "tool", content: "result", tool_call_id: "call_1" },
       ],
     };
-    const response = await captureStreamSimpleCall()(body);
-    const result = response as TestBody;
+    const payload = await captureStreamSimpleCall()(body);
+    const result = payload as TestBody;
     expect(result.model).toBe("nw/reasoning");
     expect(result.messages?.[0]).toEqual({ role: "user", content: "hi" });
     expect(result.messages?.[1]).toEqual({
@@ -198,8 +198,8 @@ describe("reasoning replay injector", () => {
 
   it("passes through bodies without a messages array", async () => {
     const body = { model: "nw/reasoning" };
-    const response = await captureStreamSimpleCall()(body);
-    const result = response as TestBody;
+    const payload = await captureStreamSimpleCall()(body);
+    const result = payload as TestBody;
     expect(result).toBe(body);
   });
 
@@ -207,34 +207,14 @@ describe("reasoning replay injector", () => {
     const upstream = vi.fn(async () => ({
       messages: [{ role: "assistant", content: "ok", reasoning: "t" }],
     }));
-    const call = captureStreamSimpleCall({ onPayload: upstream } as never);
-    const response = await call({ model: "x" });
-    const result = response as TestBody;
+    const call = captureStreamSimpleCall({ onPayload: upstream });
+    const payload = await call({ model: "x" });
+    const result = payload as TestBody;
     expect(upstream).toHaveBeenCalledOnce();
     expect(result.messages?.[0]).toEqual({
       role: "assistant",
       content: "ok",
       reasoning_content: "t",
-    });
-  });
-});
-
-describe("hosted tools opt-out header", () => {
-  beforeEach(() => {
-    optOutMock.mockReturnValue(false);
-  });
-
-  it("sends no opt-out header while hosted tools are enabled", () => {
-    const passed = captureStreamSimpleOptions();
-    expect(passed?.headers?.[NEURALWATT_TOOLS_OPT_OUT_HEADER]).toBeUndefined();
-  });
-
-  it("adds the opt-out header when hosted tools are disabled, keeping caller headers", () => {
-    optOutMock.mockReturnValue(true);
-    const passed = captureStreamSimpleOptions({ headers: { "X-Trace": "1" } });
-    expect(passed?.headers).toEqual({
-      "X-Trace": "1",
-      [NEURALWATT_TOOLS_OPT_OUT_HEADER]: "true",
     });
   });
 });
@@ -254,21 +234,19 @@ function makeSseResponse(events: string[]): Response {
   });
 }
 
-// End-to-end through pi-ai's real openai-completions replay path: the prior
-// assistant turn carries a thinking block with the `reasoning` signature pi-ai
-// recorded from the K3 stream (no mocks of pi-ai itself; only fetch is fake).
-describe("end-to-end replay through pi-ai", () => {
+// End-to-end through OMP's real openai-completions replay path: the prior
+// assistant turn carries a thinking block with the `reasoning` signature OMP
+// recorded from the K3 stream (only fetch is fake).
+describe("end-to-end replay through OMP", () => {
   it("sends prior thinking as reasoning_content and no reasoning key", async () => {
     const k3 = NEURALWATT_MODELS.find((model) => model.id === "kimi-k3.1-pro");
     if (!k3) throw new Error("kimi-k3.1-pro missing from the fallback catalog");
-    const [model] = createOpenAiCompletionsApi().stampModels([
-      k3 as NeuralwattChatModel,
-    ]);
+    const [model] = createOpenAiCompletionsApi().stampModels([k3]);
 
     const turn1: AssistantMessage = {
       role: "assistant",
-      api: model.api,
-      provider: model.provider,
+      api: model.api as Api,
+      provider: "neuralwatt",
       model: model.id,
       stopReason: "stop",
       usage: {
@@ -289,7 +267,6 @@ describe("end-to-end replay through pi-ai", () => {
         {
           type: "thinking",
           thinking: "The user asks me to think briefly then reply with ok.",
-          // What pi-ai records when K3 streams reasoning in `reasoning`.
           thinkingSignature: "reasoning",
         },
         { type: "text", text: "ok" },
@@ -297,7 +274,7 @@ describe("end-to-end replay through pi-ai", () => {
       timestamp: 1,
     };
 
-    const context = normalizeContext({
+    const context: Context = {
       messages: [
         {
           role: "user",
@@ -311,11 +288,11 @@ describe("end-to-end replay through pi-ai", () => {
           timestamp: 2,
         },
       ],
-    });
+    };
 
     let capturedBody: Record<string, unknown> | undefined;
     const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, init?: RequestInit) => {
+      async (_input: string | URL | Request, init?: RequestInit) => {
         capturedBody = JSON.parse(String(init?.body));
         return makeSseResponse([
           JSON.stringify({
@@ -348,83 +325,26 @@ describe("end-to-end replay through pi-ai", () => {
     );
     globalThis.fetch = fetchMock as never;
 
-    const stream = createOpenAiCompletionsApi({
-      upstream: openAICompletionsApi(),
-      toolsOptOut: optOutMock,
-    }).streamSimple(model, context, {
-      apiKey: "test-key",
-      reasoning: "high",
-    });
+    // The stamped model carries the api, but the replay path needs the
+    // provider/baseUrl the host materializes. Use the real fallback values.
+    const stream = createOpenAiCompletionsApi().streamSimple(
+      {
+        ...model,
+        provider: "neuralwatt",
+        baseUrl: "https://api.neuralwatt.com/v1",
+        identity: { class: "unknown" },
+      } as Model<Api>,
+      context,
+      { apiKey: "test-key", reasoning: "high" as never },
+    );
     await stream.result();
 
     expect(fetchMock).toHaveBeenCalledOnce();
     const messages = capturedBody?.messages as Array<Record<string, unknown>>;
-    const replayed = messages.find(
-      (message) =>
-        message.role === "assistant" &&
-        ("reasoning" in message || "reasoning_content" in message),
+    const replay = messages[1];
+    expect(replay.reasoning_content).toBe(
+      "The user asks me to think briefly then reply with ok.",
     );
-    expect(replayed).toBeDefined();
-    expect(replayed).toEqual({
-      role: "assistant",
-      content: "ok",
-      reasoning_content:
-        "The user asks me to think briefly then reply with ok.",
-    });
-    expect("reasoning" in (replayed ?? {})).toBe(false);
-  });
-
-  it("sends the opt-out header on the wire when hosted tools are disabled", async () => {
-    optOutMock.mockReturnValue(true);
-    const k3 = NEURALWATT_MODELS.find((model) => model.id === "kimi-k3.1-pro");
-    if (!k3) throw new Error("kimi-k3.1-pro missing from the fallback catalog");
-    const [model] = createOpenAiCompletionsApi().stampModels([
-      k3 as NeuralwattChatModel,
-    ]);
-
-    const context = normalizeContext({
-      messages: [{ role: "user", content: "ok", timestamp: 0 }],
-    });
-
-    let capturedHeaders: Headers | undefined;
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, init?: RequestInit) => {
-        capturedHeaders = new Headers(init?.headers);
-        return makeSseResponse([
-          JSON.stringify({
-            id: "chatcmpl-x",
-            object: "chat.completion.chunk",
-            created: 1,
-            model: model.id,
-            choices: [
-              {
-                index: 0,
-                delta: { role: "assistant", content: "ok" },
-                finish_reason: null,
-              },
-            ],
-          }),
-          JSON.stringify({
-            id: "chatcmpl-x",
-            object: "chat.completion.chunk",
-            created: 1,
-            model: model.id,
-            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-          }),
-        ]);
-      },
-    );
-    globalThis.fetch = fetchMock as never;
-
-    const stream = createOpenAiCompletionsApi({
-      upstream: openAICompletionsApi(),
-      toolsOptOut: optOutMock,
-    }).streamSimple(model, context, {
-      apiKey: "test-key",
-    });
-    await stream.result();
-
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(capturedHeaders?.get(NEURALWATT_TOOLS_OPT_OUT_HEADER)).toBe("true");
+    expect("reasoning" in (replay ?? {})).toBe(false);
   });
 });

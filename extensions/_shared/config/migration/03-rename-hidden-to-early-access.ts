@@ -1,4 +1,4 @@
-import type { Migration } from "@aliou/pi-utils-settings";
+import type { Migration } from "../loader";
 
 /** Nested config shape with `includeHiddenModels` (pre-0.10.6). */
 interface PreRenameNeuralwattConfig {

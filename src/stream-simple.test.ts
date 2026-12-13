@@ -1,7 +1,8 @@
-import type { Model, TranscriptContext } from "@earendil-works/pi-ai";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import type { Context, FetchImpl, Model } from "@oh-my-pi/pi-ai";
+import {
+  createAssistantMessageEventStream,
+  streamSimple as ompStreamSimple,
+} from "@oh-my-pi/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NeuralwattRateLimitInfo } from "./rate-limit-error";
 import {
@@ -11,9 +12,9 @@ import {
 
 const originalFetch = globalThis.fetch;
 
-const transcript: TranscriptContext = normalizeContext({
+const transcript: Context = {
   messages: [{ role: "user", content: "hi", timestamp: 0 }],
-});
+};
 
 const model: Model<"openai-completions"> = {
   id: "nw/test",
@@ -26,7 +27,10 @@ const model: Model<"openai-completions"> = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 128_000,
   maxTokens: 16_384,
-};
+  identity: { class: "unknown" },
+} as Model<"openai-completions">;
+
+const callbacks = { onSseQuota: () => {}, onRateLimit: () => {} };
 
 function makeSseResponse(lines: string[]): Response {
   return new Response(`${lines.join("\n")}\n`, {
@@ -35,7 +39,7 @@ function makeSseResponse(lines: string[]): Response {
   });
 }
 
-// pi-ai's SSE parser splits events on blank lines.
+// OMP's pi-ai SSE parser splits events on blank lines.
 function makeSseEventResponse(events: string[]): Response {
   return new Response(`${events.join("\n\n")}\n\n`, {
     status: 200,
@@ -70,7 +74,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("wrapNeuralwattStreamSimple (fake base)", () => {
+describe("wrapNeuralwattStreamSimple", () => {
+  function injectBase(): {
+    base: AnyStreamSimple;
+    injected: () => FetchImpl | undefined;
+  } {
+    let injectedFetch: FetchImpl | undefined;
+    return {
+      base: (_model, _context, options) => {
+        injectedFetch = options?.fetch;
+        return createAssistantMessageEventStream();
+      },
+      injected: () => injectedFetch,
+    };
+  }
+
   it("injects options.fetch and chains onto a caller-provided fetch", async () => {
     const callerFetch = vi.fn(
       async () => new Response("data: [DONE]\n\n", { status: 200 }),
@@ -79,18 +97,13 @@ describe("wrapNeuralwattStreamSimple (fake base)", () => {
       throw new Error("global fetch must not be used");
     }) as never;
 
-    let injectedFetch: typeof fetch | undefined;
-    const base: AnyStreamSimple = (_model, _context, options) => {
-      injectedFetch = options?.fetch;
-      return createAssistantMessageEventStream();
-    };
-
-    const wrapped = wrapNeuralwattStreamSimple(base, {
-      onSseQuota: () => {},
-      onRateLimit: () => {},
+    const { base, injected } = injectBase();
+    const wrapped = wrapNeuralwattStreamSimple(base, callbacks);
+    wrapped(model, transcript, {
+      fetch: callerFetch as unknown as FetchImpl,
     });
-    wrapped(model, transcript, { fetch: callerFetch });
 
+    const injectedFetch = injected();
     expect(injectedFetch).toBeDefined();
     expect(injectedFetch).not.toBe(callerFetch);
 
@@ -98,7 +111,6 @@ describe("wrapNeuralwattStreamSimple (fake base)", () => {
       "https://api.neuralwatt.com/v1/chat/completions",
     );
     expect(callerFetch).toHaveBeenCalledOnce();
-    expect(globalThis.fetch).not.toBe(callerFetch);
     expect(response?.status).toBe(200);
   });
 
@@ -107,22 +119,14 @@ describe("wrapNeuralwattStreamSimple (fake base)", () => {
       async () => new Response("data: [DONE]\n\n", { status: 200 }),
     );
 
-    let injectedFetch: typeof fetch | undefined;
-    const base: AnyStreamSimple = (_model, _context, options) => {
-      injectedFetch = options?.fetch;
-      return createAssistantMessageEventStream();
-    };
-
-    const wrapped = wrapNeuralwattStreamSimple(base, {
-      onSseQuota: () => {},
-      onRateLimit: () => {},
-    });
+    const { base, injected } = injectBase();
+    const wrapped = wrapNeuralwattStreamSimple(base, callbacks);
     wrapped(model, transcript);
 
     // Installed after the wrapped call: the wrapper must resolve the global
     // lazily, at request time.
     globalThis.fetch = lateFetch as never;
-    await injectedFetch?.("https://api.neuralwatt.com/v1/chat/completions");
+    await injected()?.("https://api.neuralwatt.com/v1/chat/completions");
     expect(lateFetch).toHaveBeenCalledOnce();
   });
 
@@ -141,20 +145,14 @@ describe("wrapNeuralwattStreamSimple (fake base)", () => {
         }),
     );
 
-    let injectedFetch: typeof fetch | undefined;
-    const base: AnyStreamSimple = (_model, _context, options) => {
-      injectedFetch = options?.fetch;
-      return createAssistantMessageEventStream();
-    };
-
+    const { base, injected } = injectBase();
     const wrapped = wrapNeuralwattStreamSimple(base, {
       onSseQuota,
       onRateLimit,
     });
-    // model.baseUrl is api.neuralwatt.com; the request below goes elsewhere.
-    wrapped(model, transcript, { fetch: callerFetch });
+    wrapped(model, transcript, { fetch: callerFetch as never });
 
-    const response = await injectedFetch?.(
+    const response = await injected()?.(
       "https://example.com/v1/chat/completions",
     );
     expect(response?.status).toBe(429);
@@ -168,39 +166,118 @@ describe("wrapNeuralwattStreamSimple (fake base)", () => {
       makeSseResponse([': cost {"request_cost_usd":0.000189}', "data: [DONE]"]),
     );
 
-    let injectedFetch: typeof fetch | undefined;
-    const base: AnyStreamSimple = (_model, _context, options) => {
-      injectedFetch = options?.fetch;
-      return createAssistantMessageEventStream();
-    };
-
+    const { base, injected } = injectBase();
     const wrapped = wrapNeuralwattStreamSimple(base, {
       onSseQuota,
       onRateLimit: () => {},
     });
-    wrapped(model, transcript, { fetch: callerFetch });
+    wrapped(model, transcript, { fetch: callerFetch as never });
 
-    const response = await injectedFetch?.(
+    const response = await injected()?.(
       "https://api.neuralwatt.com/v1/messages",
     );
     await response?.text();
-    // The tee reader runs on its own branch; give it a microtask turn.
     await vi.waitFor(() => {
       expect(onSseQuota).toHaveBeenCalledWith(
         ': cost {"request_cost_usd":0.000189}',
       );
     });
   });
+
+  it("stamps X-NW-Conversation-ID from options.sessionId", async () => {
+    const callerFetch = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        makeSseResponse(["data: [DONE]"]),
+    );
+    const { base, injected } = injectBase();
+    const wrapped = wrapNeuralwattStreamSimple(base, callbacks);
+    wrapped(model, transcript, {
+      fetch: callerFetch as never,
+      sessionId: "sess-123",
+    });
+
+    await injected()?.("https://api.neuralwatt.com/v1/chat/completions");
+    const init = callerFetch.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get("X-NW-Conversation-ID")).toBe(
+      "sess-123",
+    );
+  });
+
+  it("leaves the header off without a sessionId", async () => {
+    const callerFetch = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        makeSseResponse(["data: [DONE]"]),
+    );
+    const { base, injected } = injectBase();
+    const wrapped = wrapNeuralwattStreamSimple(base, callbacks);
+    wrapped(model, transcript, { fetch: callerFetch as never });
+
+    await injected()?.("https://api.neuralwatt.com/v1/chat/completions");
+    const init = callerFetch.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get("X-NW-Conversation-ID")).toBeNull();
+  });
+
+  it("rewrites a 429 body from the response headers", async () => {
+    const callerFetch = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(null, {
+          status: 429,
+          headers: {
+            "Retry-After": "0",
+            "X-Concurrent-Limit-Dimension": "model",
+            "X-Concurrent-Limit-Active": "3",
+            "X-Concurrent-Limit-Max": "2",
+          },
+        }),
+    );
+    const { base, injected } = injectBase();
+    const wrapped = wrapNeuralwattStreamSimple(base, callbacks);
+    wrapped(model, transcript, { fetch: callerFetch as never });
+
+    const response = await injected()?.(
+      "https://api.neuralwatt.com/v1/chat/completions",
+    );
+    const rawText = await response?.text();
+    const text = rawText ?? "";
+    // No leading "429 ": the transport prefixes the status.
+    expect(text).toContain('"message":"rate limit: ');
+    expect(text).toContain(
+      "Concurrent request limit reached (3/2 active, model-scoped)",
+    );
+  });
+
+  it("rewrites a context-overflow body with the compaction prefix", async () => {
+    const overflow = "This request exceeds model's maximum context length";
+    const callerFetch = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(JSON.stringify({ error: { message: overflow } }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const { base, injected } = injectBase();
+    const wrapped = wrapNeuralwattStreamSimple(base, callbacks);
+    wrapped(model, transcript, { fetch: callerFetch as never });
+
+    const response = await injected()?.(
+      "https://api.neuralwatt.com/v1/chat/completions",
+    );
+    const rawText = await response?.text();
+    const body = JSON.parse(rawText ?? "{}") as {
+      error?: { message?: string };
+    };
+    expect(body.error?.message).toBe(`context_length_exceeded: ${overflow}`);
+  });
 });
 
-// End-to-end through pi-ai's real openai-completions streamSimple (the same
-// base the production provider wraps): only fetch is fake.
-describe("wrapNeuralwattStreamSimple (e2e, real pi-ai streamSimple)", () => {
+// End-to-end through OMP's real openai-completions streamSimple (the same base
+// the production provider wraps): only fetch is fake.
+describe("wrapNeuralwattStreamSimple (e2e, real streamSimple)", () => {
   function realBase(): AnyStreamSimple {
-    return openAICompletionsApi().streamSimple as AnyStreamSimple;
+    return ompStreamSimple as unknown as AnyStreamSimple;
   }
 
-  it("captures 429 rate-limit headers via onRateLimit and leaves globalThis.fetch untouched", async () => {
+  it("captures 429 rate-limit headers via onRateLimit", async () => {
     const onRateLimit = vi.fn();
     const fetchMock = vi.fn(
       async () =>
@@ -224,7 +301,10 @@ describe("wrapNeuralwattStreamSimple (e2e, real pi-ai streamSimple)", () => {
       onRateLimit,
     });
     const events = await collect(
-      wrapped(model, transcript, { apiKey: "test-key", fetch: fetchMock }),
+      wrapped(model, transcript, {
+        apiKey: "test-key",
+        fetch: fetchMock as unknown as FetchImpl,
+      }),
     );
 
     expect(onRateLimit).toHaveBeenCalledWith({
@@ -235,14 +315,16 @@ describe("wrapNeuralwattStreamSimple (e2e, real pi-ai streamSimple)", () => {
       ),
     } satisfies NeuralwattRateLimitInfo);
 
-    // The streamed error carries the SDK's generic 429 text; the detailed
-    // rewrite happens later in the message_end handler.
+    // The streamed error carries the rewritten wire message; OMP prefixes the
+    // HTTP status when it surfaces it.
     const errorEvent = events.find(
       (event) => (event as { type?: string }).type === "error",
     ) as { error: { errorMessage?: string; stopReason: string } };
     expect(errorEvent.error.stopReason).toBe("error");
     expect(errorEvent.error.errorMessage).toContain("429");
-    expect(errorEvent.error.errorMessage).not.toContain("429 rate limit:");
+    expect(errorEvent.error.errorMessage).toContain(
+      "Concurrent request limit reached (3/2 active, model-scoped)",
+    );
 
     expect(globalThis.fetch).not.toBe(fetchMock);
   });
@@ -274,7 +356,10 @@ describe("wrapNeuralwattStreamSimple (e2e, real pi-ai streamSimple)", () => {
       onRateLimit: () => {},
     });
     const events = await collect(
-      wrapped(model, transcript, { apiKey: "test-key", fetch: fetchMock }),
+      wrapped(model, transcript, {
+        apiKey: "test-key",
+        fetch: fetchMock as unknown as FetchImpl,
+      }),
     );
 
     await vi.waitFor(() => {

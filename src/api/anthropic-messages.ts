@@ -1,10 +1,11 @@
-import type { ProviderStreams, StreamOptions } from "@earendil-works/pi-ai";
+import type { Effort, StreamOptions, ThinkingConfig } from "@oh-my-pi/pi-ai";
+import { stream, streamSimple } from "@oh-my-pi/pi-ai";
+import type { ProviderModelConfig } from "@oh-my-pi/pi-coding-agent";
+import { NEURALWATT_REQUEST_HEADERS } from "../constants";
 import {
-  NEURALWATT_BASE_URL,
-  NEURALWATT_PROVIDER_ID,
-  NEURALWATT_REQUEST_HEADERS,
-} from "../constants";
-import { buildAnthropicThinkingLevelMap } from "../models/build";
+  buildAnthropicThinkingLevelMap,
+  type ThinkingLevelMap,
+} from "../models/build";
 import type { NeuralwattChatModel } from "../models/catalog";
 import type { AnyStreamSimple } from "../stream-simple";
 import type { NeuralwattApiHandler } from "./types";
@@ -17,7 +18,17 @@ type AnthropicMessagesBody = {
 };
 
 // Outside vLLM's effort enum (HTTP 400); both mean "reasoning off".
-const EFFORT_OFF_VALUES = new Set(["none", "minimal"]);
+const EFFORT_OFF_VALUES: Record<string, true> = { none: true, minimal: true };
+
+/** OMP effort order, least to most intensive. `off` is not an effort. */
+const OMP_EFFORTS = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
 
 function applyReasoningOff(body: AnthropicMessagesBody): AnthropicMessagesBody {
   delete body.thinking;
@@ -31,7 +42,7 @@ function applyReasoningOff(body: AnthropicMessagesBody): AnthropicMessagesBody {
 
 /**
  * vLLM's reasoning controls differ from first-party Anthropic: positive levels
- * go through `output_config.effort` (adaptive path, forced via compat) while
+ * go through `output_config.effort` (adaptive path) while
  * `thinking:{type:"disabled"}` is accepted but ignored, so off is expressed
  * through the chat-template kwarg instead.
  */
@@ -47,7 +58,7 @@ function makeReasoningInjector(
     }
 
     const effort = body.output_config?.effort;
-    if (effort && EFFORT_OFF_VALUES.has(effort)) {
+    if (effort && EFFORT_OFF_VALUES[effort]) {
       return applyReasoningOff(body);
     }
 
@@ -55,54 +66,71 @@ function makeReasoningInjector(
   };
 }
 
-// The Anthropic SDK appends `/v1/messages` to the client base URL.
-function toMessagesBaseUrl(baseUrl: string): string {
+// The Anthropic SDK appends `/v1/messages` to the client base URL, and omp's
+// judge client appends `/v1/systemone` to its model base URL, so both surfaces
+// need the origin root. Shared with omp.ts so the two cannot drift.
+export function toMessagesBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/v1\/?$/, "");
 }
 
-function stampAnthropicModels(models: NeuralwattChatModel[], baseUrl: string) {
+/**
+ * OMP's adaptive thinking takes the model's served efforts plus their wire
+ * aliases; `off` is not an effort and is carried by
+ * `compat.disabledThinking` instead.
+ */
+function anthropicThinking(
+  map: ThinkingLevelMap | undefined,
+): ThinkingConfig | undefined {
+  if (!map) return undefined;
+  const efforts = OMP_EFFORTS.filter((level) => map[level] !== null);
+  if (efforts.length === 0) return undefined;
+
+  const effortMap: Partial<Record<Effort, string>> = {};
+  for (const level of OMP_EFFORTS) {
+    const wire = map[level];
+    if (wire !== null) effortMap[level as unknown as Effort] = wire;
+  }
+
+  return {
+    mode: "anthropic-adaptive",
+    efforts: efforts as unknown as Effort[],
+    effortMap,
+  };
+}
+
+function stampAnthropicModels(
+  models: NeuralwattChatModel[],
+): ProviderModelConfig[] {
   return models.map((model) => {
-    const { reasoningContract, ...compiled } = model;
+    const { reasoningContract, thinkingLevelMap, ...compiled } = model;
     // No retained contract: the identity map is the alias-free special case.
-    const thinkingLevelMap = model.reasoning
+    const map = model.reasoning
       ? reasoningContract
         ? buildAnthropicThinkingLevelMap(reasoningContract)
-        : model.thinkingLevelMap
-          ? { ...model.thinkingLevelMap }
+        : thinkingLevelMap
+          ? { ...thinkingLevelMap }
           : undefined
       : undefined;
+    const thinking = anthropicThinking(map);
 
     return {
       ...compiled,
-      api: "anthropic-messages" as const,
-      provider: NEURALWATT_PROVIDER_ID,
-      baseUrl: toMessagesBaseUrl(model.baseUrl ?? baseUrl),
+      api: "anthropic-messages",
       headers: NEURALWATT_REQUEST_HEADERS,
       compat: {
-        forceAdaptiveThinking: true,
-        supportsTemperature: true,
-        supportsStrictTools: false,
-        supportsCacheControlOnTools: false,
+        // vLLM accepts `thinking:{type:"disabled"}` but ignores it; the
+        // payload injector rewrites it to the chat-template off switch.
+        disabledThinking: "disabled" as const,
+        disableStrictTools: true,
       },
-      ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
+      ...(thinking ? { thinking } : {}),
     };
   });
 }
 
 export function createAnthropicMessagesApi(options?: {
-  upstream?: ProviderStreams;
   streamSimple?: AnyStreamSimple;
-  baseUrl?: string;
 }): NeuralwattApiHandler {
-  const requireUpstream = (): ProviderStreams => {
-    if (!options?.upstream) {
-      throw new Error(
-        "createAnthropicMessagesApi requires an upstream: pass pi-ai's anthropicMessagesApi() streams",
-      );
-    }
-    return options.upstream;
-  };
-  const fallbackBaseUrl = options?.baseUrl ?? NEURALWATT_BASE_URL;
   const withReasoning = (options?: {
     onPayload?: StreamOptions["onPayload"];
   }) => ({
@@ -111,15 +139,11 @@ export function createAnthropicMessagesApi(options?: {
   });
 
   return {
-    stampModels: (models) => stampAnthropicModels(models, fallbackBaseUrl),
+    stampModels: stampAnthropicModels,
     stream: (model, context, streamOptions) =>
-      requireUpstream().stream(
-        model,
-        context,
-        withReasoning(streamOptions) as never,
-      ),
+      stream(model, context, withReasoning(streamOptions)),
     streamSimple: (model, context, simpleOptions) =>
-      (options?.streamSimple ?? requireUpstream().streamSimple)(
+      (options?.streamSimple ?? streamSimple)(
         model,
         context,
         withReasoning(simpleOptions),

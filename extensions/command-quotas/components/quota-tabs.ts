@@ -1,5 +1,5 @@
-import { truncateToWidth } from "@aliou/pi-utils-ui";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
+import { truncate } from "@oh-my-pi/pi-tui/text/width";
 import type { NeuralwattQuotas } from "../../../src/types/quota-api";
 import {
   isFreeEnergyStale,
@@ -23,7 +23,7 @@ export function renderSubscriptionTab(
   quotas: NeuralwattQuotas,
   contentWidth: number,
   maxWidth: number,
-  theme: Theme,
+  theme: ExtensionTheme,
 ): string[] {
   const sub = quotas.subscription;
   if (!sub) return [];
@@ -33,7 +33,7 @@ export function renderSubscriptionTab(
   // --- Plan info ---
   lines.push("");
   lines.push(
-    truncateToWidth(`  ${theme.fg("accent", theme.bold("Plan"))}`, maxWidth),
+    truncate(`  ${theme.fg("accent", theme.bold("Plan"))}`, maxWidth, ""),
   );
   lines.push(labelValue("Name", sub.plan, maxWidth, theme));
   lines.push(labelValue("Status", sub.status, maxWidth, theme));
@@ -47,18 +47,20 @@ export function renderSubscriptionTab(
   // --- Energy quota ---
   lines.push("");
   lines.push(
-    truncateToWidth(
+    truncate(
       `  ${theme.fg("accent", theme.bold("Energy Quota"))}`,
       maxWidth,
+      "",
     ),
   );
   const energyPct = percentEnergyRemaining(sub);
   const energyColor = severityFromPercent(energyPct);
   const energyBar = renderProgressBar(energyPct, barWidth, theme, energyColor);
   lines.push(
-    truncateToWidth(
+    truncate(
       `  ${energyBar} ${theme.fg(energyColor, `${energyPct}%`)}`,
       maxWidth,
+      "",
     ),
   );
   lines.push(
@@ -73,9 +75,10 @@ export function renderSubscriptionTab(
 
   if (sub.in_overage) {
     lines.push(
-      truncateToWidth(
+      truncate(
         `  ${theme.fg("error", "In overage \u2014 pay-per-use rates apply")}`,
         maxWidth,
+        "",
       ),
     );
   }
@@ -85,18 +88,20 @@ export function renderSubscriptionTab(
   if (freeBlock && !isFreeEnergyStale(freeBlock)) {
     lines.push("");
     lines.push(
-      truncateToWidth(
+      truncate(
         `  ${theme.fg("accent", theme.bold("Daily Free Energy"))}`,
         maxWidth,
+        "",
       ),
     );
     const freePct = percentFreeEnergyRemaining(freeBlock);
     const freeColor = severityFromPercent(freePct);
     const freeBar = renderProgressBar(freePct, barWidth, theme, freeColor);
     lines.push(
-      truncateToWidth(
+      truncate(
         `  ${freeBar} ${theme.fg(freeColor, `${freePct}%`)}`,
         maxWidth,
+        "",
       ),
     );
     lines.push(
@@ -120,9 +125,10 @@ export function renderSubscriptionTab(
   // --- Billing period ---
   lines.push("");
   lines.push(
-    truncateToWidth(
+    truncate(
       `  ${theme.fg("accent", theme.bold("Billing Period"))}`,
       maxWidth,
+      "",
     ),
   );
   const start = sub.current_period_start?.slice(0, 10) ?? "\u2014";
@@ -134,7 +140,7 @@ export function renderSubscriptionTab(
 }
 
 /**
- * Credits tab — credit balance only. With energy accounting the balance is a
+ * Credits tab: credit balance only. With energy accounting the balance is a
  * top-up pool drawn only on demand, so it has no meaningful percentage against
  * lifetime grants; it is shown as a plain balance in that case.
  */
@@ -142,13 +148,14 @@ export function renderCreditsTab(
   quotas: NeuralwattQuotas,
   contentWidth: number,
   maxWidth: number,
-  theme: Theme,
+  theme: ExtensionTheme,
 ): string[] {
   const lines: string[] = [];
 
+  // --- Credit balance ---
   lines.push("");
   lines.push(
-    truncateToWidth(`  ${theme.fg("accent", theme.bold("Credits"))}`, maxWidth),
+    truncate(`  ${theme.fg("accent", theme.bold("Credits"))}`, maxWidth, ""),
   );
 
   if (quotas.balance.accounting_method === "energy") {
@@ -181,9 +188,10 @@ export function renderCreditsTab(
     creditsColor,
   );
   lines.push(
-    truncateToWidth(
+    truncate(
       `  ${creditsBar} ${theme.fg(creditsColor, `${creditsPct}%`)}`,
       maxWidth,
+      "",
     ),
   );
   lines.push(
@@ -218,16 +226,17 @@ export function renderUsageKeyTab(
   periodFreeKwh: number,
   _contentWidth: number,
   maxWidth: number,
-  theme: Theme,
+  theme: ExtensionTheme,
 ): string[] {
   const lines: string[] = [];
 
   // --- Usage this month ---
   lines.push("");
   lines.push(
-    truncateToWidth(
+    truncate(
       `  ${theme.fg("accent", theme.bold("Usage (this month)"))}`,
       maxWidth,
+      "",
     ),
   );
   const usage = quotas.usage.current_month;
@@ -250,7 +259,7 @@ export function renderUsageKeyTab(
   // --- API Key ---
   lines.push("");
   lines.push(
-    truncateToWidth(`  ${theme.fg("accent", theme.bold("API Key"))}`, maxWidth),
+    truncate(`  ${theme.fg("accent", theme.bold("API Key"))}`, maxWidth, ""),
   );
   lines.push(
     labelValue("Name", quotas.key.name || "(unnamed)", maxWidth, theme),
@@ -260,9 +269,10 @@ export function renderUsageKeyTab(
   if (quotas.key.allowance) {
     lines.push("");
     lines.push(
-      truncateToWidth(
+      truncate(
         `  ${theme.fg("accent", theme.bold("Key Allowance"))}`,
         maxWidth,
+        "",
       ),
     );
     const alw = quotas.key.allowance;
@@ -274,9 +284,10 @@ export function renderUsageKeyTab(
     lines.push(labelValue("Period", alw.period, maxWidth, theme));
     if (alw.blocked) {
       lines.push(
-        truncateToWidth(
+        truncate(
           `  ${theme.fg("error", "BLOCKED \u2014 spending limit reached")}`,
           maxWidth,
+          "",
         ),
       );
     }
@@ -285,9 +296,10 @@ export function renderUsageKeyTab(
   // --- Rate Limits ---
   lines.push("");
   lines.push(
-    truncateToWidth(
+    truncate(
       `  ${theme.fg("accent", theme.bold("Rate Limits"))}`,
       maxWidth,
+      "",
     ),
   );
   lines.push(
@@ -325,9 +337,9 @@ function labelValue(
   label: string,
   value: string,
   maxWidth: number,
-  theme: Theme,
+  theme: ExtensionTheme,
 ): string {
   const labelWidth = 14;
   const padded = label.padEnd(labelWidth);
-  return truncateToWidth(`  ${theme.fg("dim", padded)} ${value}`, maxWidth);
+  return truncate(`  ${theme.fg("dim", padded)} ${value}`, maxWidth, "");
 }

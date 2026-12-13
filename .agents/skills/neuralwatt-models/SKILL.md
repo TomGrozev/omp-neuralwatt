@@ -1,19 +1,20 @@
 ---
 name: neuralwatt-models
-description: Update the offline fallback model table for the pi-neuralwatt extension. Use when adding or refreshing entries in src/models/public-models.ts, checking Neuralwatt model availability, or syncing the fallback with the live Neuralwatt API.
+description: Update the offline fallback model table for this OMP-only repo (omp-neuralwatt). Use when adding or refreshing entries in src/models/public-models.ts, checking Neuralwatt model availability, or syncing the fallback with the live Neuralwatt API.
 ---
 
 # Update Neuralwatt fallback models
 
 Keep `src/models/public-models.ts` in sync with the live
 Neuralwatt API. This file is the offline fallback for first start; the live
-catalog is built from the API at runtime by `src/models/catalog.ts`.
+catalog is fetched from the API at runtime by `fetchDynamicModels` in
+`extensions/provider/omp.ts`, with `catalog.ts` building the fallback.
 
 `public-models.ts` is a declarative family/variant table. Each family holds
 shared pricing, modalities, and `reasoningMetadata`; each variant (`-fast`,
 `-flex`, `-short`, ...) only declares `id`, `name`, `contextWindow`,
 `maxOutputTokens`, `reasoning`, and any override. `buildNeuralwattFamily` in
-`src/models/build.ts` turns those into `NeuralwattCompiledModel`
+`src/models/build.ts` turns those into `ProviderModelConfig`
 values. Add variants to the existing family rather than copying a full model
 literal.
 
@@ -28,7 +29,9 @@ Do not start by asking which model to update. First detect drift, then update wh
 3. Check Neuralwatt portal pages for pricing and capabilities when model additions or pricing/capability changes are needed.
 4. Reconcile the differences.
 5. Edit `src/models/public-models.ts`.
-6. Run the relevant tests.
+6. Run `pnpm check:models`, `pnpm test`, `pnpm typecheck`, and `pnpm lint`
+   (`pnpm test` is deterministic and never touches the network; the live-API
+   comparison is `pnpm check:models`).
 7. Create a changeset when model metadata changed.
 8. Commit only the relevant files.
 
@@ -122,8 +125,8 @@ From `metadata.pricing`:
 From `metadata.capabilities`:
 - `vision` -> `input` (true = `["text", "image"]`, false = `["text"]`)
 - `reasoning` -> `reasoning`
-- `reasoning.supported_efforts` + `reasoning.mandatory` -> the Pi `thinkingLevelMap` via `buildThinkingLevelMap` (identity, no aliasing)
-- `reasoning.effort_aliases` -> also snapshot it: the anthropic-messages surface map (`buildAnthropicThinkingLevelMap`) resolves unsupported Pi levels through aliases onto native vLLM efforts
+- `reasoning.supported_efforts` + `reasoning.mandatory` -> the OMP `thinkingLevelMap` via `buildThinkingLevelMap` (identity, no aliasing)
+- `reasoning.effort_aliases` -> also snapshot it: the anthropic-messages surface map (`buildAnthropicThinkingLevelMap`) resolves unsupported OMP levels through aliases onto native vLLM efforts
 - `developer_role` -> confirm `supportsDeveloperRole: false`
 
 From `metadata.limits`:
@@ -139,13 +142,6 @@ standard variant, admitted on spare capacity. The API lists them at discounted
 prices, so declare fallback variants with `costMultiplier: 0.65` rather than
 copying prices. A non-streaming request to a `-flex` model silently falls back
 to standard tier and standard price. See https://docs.neuralwatt.com/guides/flex-tier.md.
-
-System One classifier models (`metadata.capabilities.task === "decision"`)
-live in `NEURALWATT_CLASSIFIERS` in the same file as plain literals — the
-family/variant table and `buildNeuralwattFamily` are chat-only. Classifiers
-have no reasoning, compat, or output tokens; `cost.cacheWrite` mirrors the
-API's `cached_output_per_million ?? 0`. `pnpm check:models` compares both
-tables, each against its own `task` partition of the API.
 
 All Neuralwatt models keep the provider compatibility defaults:
 
@@ -167,7 +163,7 @@ model, omit `reasoningMetadata` so the helper falls back to a high-only map with
 
 - Start from test failures, but update all clearly stale entries you find in the same pass.
 - Add new models when the Neuralwatt endpoint exposes them and they fit the existing provider scope.
-- Remove models only when they are truly gone from Neuralwatt, not because of a temporary fetch issue.
+- Remove models only when they are gone from Neuralwatt for good, not because of a temporary fetch issue.
 - Set `contextWindow` from `max_model_len` on the Neuralwatt endpoint.
 - Keep pricing from the portal or existing pricing when the portal has not changed.
 - Set `maxTokens` to `metadata.limits.max_output_tokens ?? max_model_len`. Use `resolveMaxTokens` in `src/models/build.ts`.
@@ -231,21 +227,7 @@ When model metadata changed:
 
 1. Create a changeset with `pnpm changeset` or write a valid changeset manually.
 2. Use a patch bump for model syncs (additions, removals, and metadata updates).
-3. Use this changeset summary, followed by one bullet per changed model
-   (additions, removals, and notable metadata updates — even a single one
-   gets a bullet):
-
-   ```md
-   ---
-   "@aliou/pi-neuralwatt": patch
-   ---
-
-   Sync models for offline use (when not using `PI_OFFLINE=1`, models are synced live from the provider endpoint):
-
-   - Added `nw-decision` (Neuralwatt Decision)
-   ```
-
-4. Re-run verification before committing:
+3. Re-run verification before committing:
 
 ```bash
 pnpm check:models
@@ -254,27 +236,17 @@ pnpm typecheck
 pnpm lint
 ```
 
-5. Check `git status`.
-6. Check for open drift issues with `gh issue list --label model-sync --state open`.
-7. Commit with the title `chore: sync models for offline use`. When an open
-   model-sync issue exists, put `Fixes #N` in the commit body (never the
-   title) so the issue closes when the commit reaches `main`. When a
-   previous model-sync commit exists in the same push, amend it instead of
-   stacking commits. Example body:
-
-   ```text
-   Add the new nw-decision tracking alias to NEURALWATT_CLASSIFIERS.
-
-   Fixes #161
-   ```
-
-8. Stage only relevant files, usually:
+4. Check `git status`.
+5. Stage only relevant files, usually:
    - `src/models/public-models.ts`
    - `.changeset/*.md`
+6. Commit with a concise conventional commit message, for example:
+
+```bash
+git commit -m "chore: update neuralwatt models"
+```
 
 Never use `git add .` or `git add -A`.
-
-Do not add issue-closing keywords for issues this commit does not fully resolve.
 
 Do not push.
 
@@ -295,7 +267,5 @@ Use these exact paths in this repo:
 - `src/models/public-models.ts`
 - `src/models/catalog.ts`
 - `src/models/build.ts`
-- `src/models/refresh.ts`
-- `src/models/refresh.test.ts`
 - `src/models.test.ts` (deterministic invariant + derivation tests)
 - `scripts/check-models.ts` (live-API drift check, run on a schedule)
