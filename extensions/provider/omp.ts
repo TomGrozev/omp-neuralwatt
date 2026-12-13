@@ -36,6 +36,7 @@ import {
   type NeuralwattStreamCallbacks,
   wrapNeuralwattStreamSimple,
 } from "../../src/stream-simple";
+import { createNeuralwattUsageProvider } from "./usage";
 
 export interface RegisterOmpProviderOptions {
   staticModels: NeuralwattModel[];
@@ -125,6 +126,7 @@ export function registerNeuralwattProviderForOmp(
     apiKey: NEURALWATT_API_KEY_ENV,
     headers: NEURALWATT_REQUEST_HEADERS,
     models: stampModels(staticModels),
+    usage: createNeuralwattUsageProvider(),
     streamSimple: handler.streamSimple,
     // Wires `omp login neuralwatt` / the in-session `/login` picker. OMP
     // registers this as an OAuth provider with `id = NEURALWATT_PROVIDER_ID`

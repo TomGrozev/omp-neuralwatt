@@ -41,6 +41,11 @@
         "max": 100,
         "description": "Remaining free-energy percentage that triggers the warning"
       },
+      "energyStatus": {
+        "type": "boolean",
+        "default": true,
+        "description": "Show live session energy (kWh) in the footer"
+      },
       "api": {
         "type": "enum",
         "values": [

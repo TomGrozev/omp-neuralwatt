@@ -26,8 +26,9 @@ Registers a `neuralwatt` provider with OMP that connects to [Neuralwatt Cloud](h
 extensions/
   provider/
     index.ts                            # Provider extension entry point; registers the provider (always loaded)
-    omp.ts                              # OMP ProviderConfig assembly: fetchDynamicModels, provider-scoped custom api, `/login neuralwatt` flow
+    omp.ts                              # OMP ProviderConfig assembly: fetchDynamicModels, usage report, provider-scoped custom api, `/login neuralwatt` flow
     quota-store.ts                      # Quota state store
+    usage.ts                            # OMP UsageProvider: `/v1/quota` -> normalized energy report
   flex-mode/
     index.ts                            # Extension entry
     command.ts                          # /neuralwatt:flex command registration
@@ -60,6 +61,7 @@ src/
     catalog.ts                          # Catalog builder + overrides (chat-template compat)
     build.ts                            # Shared model builder utilities (thinkingLevelMap, maxTokens)
     public-models.ts                    # Offline fallback model table (first start without network)
+  usage-report.ts                       # `/v1/quota` -> OMP UsageReport (energy limits in kWh)
   types/
     models-api.ts                       # /v1/models response types
     quota-api.ts                        # /v1/quota response types
@@ -110,6 +112,8 @@ Two sources of quota data:
 
 2. **API fetch** - `/v1/quota` endpoint returns full balance, usage, limits, and subscription info. Used for the `/neuralwatt:quota` command and initial session fetch. While the free-energy promo is active it also returns a top-level `daily_free_energy` block (`kwh_included/used/remaining`, `reset_at`, display-label `model_labels`); it is the only source that populates `dailyFreeEnergy`, since header and SSE snapshots never carry it. A snapshot whose `reset_at` has passed is treated as stale until the next fetch. The provider refetches at most once per 60s after responses on covered models (matched by registry display name against `model_labels`).
 
+3. **OMP usage report** - `ProviderConfig.usage` turns `/v1/quota` into OMP's normalized `UsageReport`, so `/usage`, `omp usage`, the `usage` status-line segment, and credential health include the subscription and daily free-energy pools plus the credit balance. `UsageUnit` has no kWh, so energy limits use `unknown` (percent used in the UI) with the kWh amount in the label.
+
 ### Subscription vs credits
 
 When a subscription is active, energy (kWh) is the primary billing method. Credits are on-demand top-up only. The quota warnings progress through the billing stages, each with its own alert key so a later stage suppresses the earlier one instead of re-reporting a depleted pool:
@@ -127,6 +131,8 @@ Usage totals (monthly/lifetime cost in USD) are deliberately not used as a thres
 
 OMP has no extension model-select event. The quota-warnings extension observes `ctx.model` at `session_start` and `turn_start` and re-evaluates warnings when the model changes.
 
+The provider extension also keeps a session energy counter from SSE `: energy` comments and shows it in the footer through `ctx.ui.setStatus` (`energyStatus` setting). OMP has no model-select event, so it refreshes at `turn_start` and is cleared on `session_shutdown`.
+
 ### Quota tabs
 
 - **Subscription**: plan details, energy quota with progress bar, billing period, daily free energy (when the promo block is present). Only shown when subscribed.
@@ -140,6 +146,7 @@ Settings are OMP plugin settings: `/settings` → **Plugins** → omp-neuralwatt
 - **Quota command** (`quotaCommand`): Show/hide `/neuralwatt:quota` command
 - **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
 - **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
+- **Energy status** (`energyStatus`): Show/hide the live session energy (kWh) in the footer
 
 The provider itself cannot be disabled. The `apiBaseUrl` plugin setting overrides the base URL; a non-http(s) value falls back to the default. Global values live in OMP's plugin runtime settings; per-project overrides go in the nearest ancestor `.omp/plugin-overrides.json` from cwd. Changes apply on `/reload`.
 

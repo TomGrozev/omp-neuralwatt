@@ -64,6 +64,7 @@ describe("resolveSettings", () => {
       quotaWarnings: false,
       freeEnergyWarnings: false,
       freeEnergyWarningPct: 35,
+      energyStatus: false,
       api: "anthropic-messages",
       apiBaseUrl: "https://gw.example/v1/",
     });
@@ -74,6 +75,7 @@ describe("resolveSettings", () => {
         enabled: false,
         freeEnergy: { enabled: false, warningPct: 35 },
       },
+      energyStatus: false,
       provider: {
         api: "anthropic-messages",
         apiBaseUrl: "https://gw.example/v1",
