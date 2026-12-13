@@ -85,7 +85,6 @@ export function formatFreeEnergyBattery(
   now: number,
   warningPct: number,
 ): FreeEnergyBattery | undefined {
-  if (!Number.isFinite(Date.parse(block.reset_at))) return undefined;
   if (isFreeEnergyStale(block, now)) return undefined;
 
   const pct = Math.min(100, Math.max(0, percentFreeEnergyRemaining(block)));

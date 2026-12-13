@@ -147,8 +147,8 @@ Settings are OMP plugin settings: `/settings` → **Plugins** → omp-neuralwatt
 - **Quota command** (`quotaCommand`): Show/hide `/neuralwatt:quota` command
 - **Quota warnings** (`quotaWarnings`): Enable/disable low quota notifications
 - **Free-energy warnings** (`freeEnergyWarnings`, `freeEnergyWarningPct`): Toggle and threshold for daily free-energy warnings
-- **Energy status** (`energyStatus`): Show/hide the live session energy (kWh) in the footer
-- **Energy visuals**: `energyWorkingMessage` (energy in the streaming spinner text), `energySparkline` (per-turn energy sparkline above the editor), `freeEnergyBattery` (daily free-energy battery in the footer), `sessionSummary` (energy and cost notice on exit). Logic in `extensions/provider/visuals.ts`.
+- **Energy status** (`energyStatus`): Show/hide the live session energy (kWh) in the footer (off by default)
+- **Energy visuals**: `energyWorkingMessage` (energy in the streaming spinner text, off by default), `energySparkline` (per-turn energy sparkline above the editor), `freeEnergyBattery` (daily free-energy battery in the footer), `sessionSummary` (energy and cost notice on exit). Logic in `extensions/provider/visuals.ts`.
 - **Flex nudge** (`flexNudge`, `flexNudgePct`): widget suggesting the `-flex` variant when the pool being spent is at or below the threshold; `ctrl+alt+f` switches. Logic in `extensions/flex-mode/nudge.ts`.
 
 The provider itself cannot be disabled. The `apiBaseUrl` plugin setting overrides the base URL; a non-http(s) value falls back to the default. Global values live in OMP's plugin runtime settings; per-project overrides go in the nearest ancestor `.omp/plugin-overrides.json` from cwd. Changes apply on `/reload`.

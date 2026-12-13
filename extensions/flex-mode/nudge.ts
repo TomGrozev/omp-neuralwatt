@@ -58,7 +58,15 @@ export function remainingQuota(
   now: number = Date.now(),
 ): { pct: number; pool: FlexNudgePool } | undefined {
   const free = quotas.daily_free_energy;
-  if (free && !isFreeEnergyStale(free, now)) {
+  // The day's allowance is the pool only while it still has something to spend;
+  // once it runs out, covered models bill the plan quota, so reporting the empty
+  // block's 0% would hide a healthy plan pool.
+  if (
+    free &&
+    free.kwh_included > 0 &&
+    free.kwh_remaining > 0 &&
+    !isFreeEnergyStale(free, now)
+  ) {
     return { pct: percentFreeEnergyRemaining(free), pool: "free-energy" };
   }
 

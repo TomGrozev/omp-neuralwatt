@@ -87,6 +87,38 @@ describe("remainingQuota", () => {
     ).toEqual({ pct: 13, pool: "energy" });
   });
 
+  it("falls back to subscription energy once the day's allowance is spent", () => {
+    expect(
+      remainingQuota(
+        quotas({
+          daily_free_energy: freeEnergy({ kwh_used: 0.825, kwh_remaining: 0 }),
+          subscription: subscription({
+            kwh_included: 11.6431,
+            kwh_used: 8.5129,
+            kwh_remaining: 3.1303,
+          }),
+        }),
+        NOW,
+      ),
+    ).toEqual({ pct: 27, pool: "energy" });
+  });
+
+  it("ignores a free-energy block that includes nothing", () => {
+    expect(
+      remainingQuota(
+        quotas({
+          daily_free_energy: freeEnergy({
+            kwh_included: 0,
+            kwh_used: 0,
+            kwh_remaining: 0,
+          }),
+          subscription: subscription(),
+        }),
+        NOW,
+      ),
+    ).toEqual({ pct: 13, pool: "energy" });
+  });
+
   it("uses balance credits without a subscription", () => {
     expect(remainingQuota(quotas(), NOW)).toEqual({
       pct: 100,

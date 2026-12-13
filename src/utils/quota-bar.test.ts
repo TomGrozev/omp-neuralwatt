@@ -36,4 +36,16 @@ describe("isFreeEnergyStale", () => {
       ),
     ).toBe(true);
   });
+
+  it("is stale when the reset instant cannot be read", () => {
+    expect(
+      isFreeEnergyStale({ reset_at: "" }, Date.parse("2026-11-14T23:59:59Z")),
+    ).toBe(true);
+    expect(
+      isFreeEnergyStale(
+        { reset_at: "not a date" },
+        Date.parse("2026-11-14T23:59:59Z"),
+      ),
+    ).toBe(true);
+  });
 });

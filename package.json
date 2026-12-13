@@ -43,12 +43,12 @@
       },
       "energyStatus": {
         "type": "boolean",
-        "default": true,
+        "default": false,
         "description": "Show live session energy (kWh) in the footer"
       },
       "energyWorkingMessage": {
         "type": "boolean",
-        "default": true,
+        "default": false,
         "description": "Show live session energy in the streaming spinner text"
       },
       "energySparkline": {

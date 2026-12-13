@@ -75,8 +75,8 @@ The quota command shows three tabs:
 
 Neuralwatt bills by energy, so the package also feeds kWh into OMP itself:
 
-- **Footer**: a live `energy <kWh> this session` status, summed from the stream's `: energy` comments (toggle with `energyStatus`).
-- **Spinner**: the streaming spinner reads `⚡ <energy> · working…` while a reply streams (`energyWorkingMessage`).
+- **Footer** (off by default): a live `energy <kWh> this session` status, summed from the stream's `: energy` comments (toggle with `energyStatus`).
+- **Spinner** (off by default): the streaming spinner reads `⚡ <energy> · working…` while a reply streams (`energyWorkingMessage`).
 - **Sparkline**: a one-line chart of energy per turn above the editor, e.g. `⚡ ▂▃▅▂▇ 14.2 Wh` (`energySparkline`).
 - **Free-energy battery**: the daily free-energy allowance in the footer, e.g. `🔋 ▰▰▰▱▱ 61% · resets 4h12m`, yellow then red near `freeEnergyWarningPct` (`freeEnergyBattery`).
 - **Session summary**: on exit, a notice with the session's energy, cost, and cache savings (`sessionSummary`).
@@ -95,7 +95,7 @@ Toggle the current model between standard and flex serving:
 
 Flex models run on the same hardware at discounted prices, admitted on spare capacity; a non-streaming request to a `-flex` model silently falls back to standard tier and standard price.
 
-When the quota you are spending (daily free energy, then subscription energy, then credits) drops to `flexNudgePct` or below, a widget above the editor suggests the flex variant of the current model. Press `ctrl+alt+f` to switch. Turn it off with `flexNudge`.
+When the quota you are spending (daily free energy, then subscription energy, then credits) drops to `flexNudgePct` or below, a widget above the editor suggests the flex variant of the current model. A spent daily free allowance hands the widget to the plan quota it bills next, so it never reports a stale 0% while you still have plan energy. Press `ctrl+alt+f` to switch. Turn it off with `flexNudge`.
 
 ### Quota Warnings
 

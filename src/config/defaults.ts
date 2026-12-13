@@ -5,7 +5,7 @@ export const DEFAULT_CONFIG: ResolvedNeuralwattConfig = {
   quotaCommand: {
     enabled: true,
   },
-  energyStatus: true,
+  energyStatus: false,
   quotaWarnings: {
     enabled: true,
     freeEnergy: {
@@ -14,7 +14,7 @@ export const DEFAULT_CONFIG: ResolvedNeuralwattConfig = {
     },
   },
   visuals: {
-    workingMessage: true,
+    workingMessage: false,
     sparkline: true,
     freeEnergyBattery: true,
     quotaHistoryTab: true,
