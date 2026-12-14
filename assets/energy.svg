@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="416" viewBox="0 0 1008 416" role="img" aria-label="OMP with Neuralwatt energy visuals: a per-turn energy sparkline above the editor, energy in the working message, session energy in the footer, and a free-energy battery at 61%" xml:space="preserve">
+<title>OMP with Neuralwatt energy visuals: a per-turn energy sparkline above the editor, energy in the working message, session energy in the footer, and a free-energy battery at 61%</title>
+<defs>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#000" flood-opacity="0.28"/></filter>
+<pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="1.4" height="1.4" fill="#46546B"/><rect x="2" y="2" width="1.4" height="1.4" fill="#46546B"/></pattern>
+<clipPath id="win"><rect x="24" y="24" width="960" height="368" rx="12"/></clipPath>
+</defs>
+<style>
+text{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;font-size:14px;fill:#DCE3EC}
+.muted{fill:#93A1B5}.dim{fill:#6B7A90}.accent{fill:#6FD3E8}.b{font-weight:700}
+.ok{fill:#9BE36B}.warn{fill:#F0B35A}.title{font-size:12.5px;fill:#6B7A90}
+</style>
+<rect x="24" y="24" width="960" height="368" rx="12" fill="#101826" filter="url(#shadow)"/>
+<g clip-path="url(#win)">
+<rect x="24" y="24" width="960" height="36" fill="#161F2E"/>
+<line x1="24" y1="59.5" x2="984" y2="59.5" stroke="#2C3850"/>
+<circle cx="44" cy="42" r="5.5" fill="#3A475E"/><circle cx="62" cy="42" r="5.5" fill="#3A475E"/><circle cx="80" cy="42" r="5.5" fill="#3A475E"/>
+<text x="504" y="46.5" text-anchor="middle" class="title">omp · ~/code/billing-api</text>
+<rect x="36" y="73" width="385.6" height="26" rx="5" fill="#18233A"/><text x="44" y="91">› add jittered retries to the webhook sender</text>
+<text x="44" y="131">I'll wrap the send in a retry loop with full jitter and cap it at five tries.</text>
+<text x="44" y="171" class="ok">✓</text>
+<text x="60.8" y="171" class="b">Edit</text>
+<text x="102.8" y="171" class="muted">src/webhooks/sender.ts</text>
+<text x="60.8" y="191" class="dim">+18 −4</text>
+<text x="44" y="231" class="accent">⠋</text>
+<path d="M70.8 218L64.3 227.5H69.3L67.3 234L75.3 224H70.3L72.8 218Z" fill="#F5C542"/>
+<text x="86" y="231" class="muted">14.2 Wh · working…</text>
+<path d="M54 258L47.5 267.5H52.5L50.5 274L58.5 264H53.5L56 258Z" fill="#F5C542"/>
+<rect x="69.8" y="268" width="7.2" height="6" fill="#9BE36B"/><rect x="78.2" y="266" width="7.2" height="8" fill="#9BE36B"/><rect x="86.6" y="262" width="7.2" height="12" fill="#9BE36B"/><rect x="95" y="268" width="7.2" height="6" fill="#9BE36B"/><rect x="103.4" y="258" width="7.2" height="16" fill="#9BE36B"/><rect x="111.8" y="262" width="7.2" height="12" fill="#9BE36B"/><rect x="120.2" y="266" width="7.2" height="8" fill="#9BE36B"/>
+<text x="136.4" y="271">14.2 Wh</text>
+<rect x="43.5" y="282.5" width="921" height="48" rx="6" fill="none" stroke="#2C3850"/><text x="52.4" y="311">also cover the 429 path</text><rect x="245.6" y="298" width="8.4" height="17" fill="#DCE3EC" opacity="0.85"/>
+<text x="44" y="351" class="dim">~/code/billing-api (main)</text>
+<text x="964" y="351" text-anchor="end" class="dim">neuralwatt · kimi-k3.1-pro</text>
+<text x="44" y="371" class="muted">energy 14.2 Wh this session</text>
+<rect x="302" y="359" width="5" height="2" rx="0.6" fill="#6B7A90"/><rect x="299" y="361" width="11" height="13" rx="2" fill="#9BE36B"/><rect x="301" y="363" width="7" height="3" rx="0.6" fill="#101826" opacity="0.35"/>
+<polygon points="321.7,371 323.9,361 329.3,361 327.1,371" fill="#DCE3EC"/><polygon points="330.1,371 332.3,361 337.7,361 335.5,371" fill="#DCE3EC"/><polygon points="338.5,371 340.7,361 346.1,361 343.9,371" fill="#DCE3EC"/><polygon points="346.9,371 349.1,361 354.5,361 352.3,371" fill="none" stroke="#DCE3EC" stroke-width="1"/><polygon points="355.3,371 357.5,361 362.9,361 360.7,371" fill="none" stroke="#DCE3EC" stroke-width="1"/>
+<text x="371.6" y="371">61% · resets 4h12m</text>
+</g>
+<rect x="24.5" y="24.5" width="959" height="367" rx="11.5" fill="none" stroke="#2C3850"/>
+</svg>

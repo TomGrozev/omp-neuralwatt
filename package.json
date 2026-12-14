@@ -2,6 +2,16 @@
   "name": "omp-neuralwatt",
   "version": "0.1.0",
   "license": "MIT",
+  "description": "Neuralwatt models in OMP, with energy you can see",
+  "author": "Tom Grozev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TomGrozev/omp-neuralwatt.git"
+  },
+  "homepage": "https://github.com/TomGrozev/omp-neuralwatt#readme",
+  "bugs": {
+    "url": "https://github.com/TomGrozev/omp-neuralwatt/issues"
+  },
   "type": "module",
   "private": false,
   "keywords": [
@@ -107,6 +117,8 @@
     "extensions",
     "CHANGELOG.md",
     "README.md",
+    "LICENSE",
+    "assets",
     "!src/**/*.test.ts",
     "!extensions/**/*.test.ts"
   ],

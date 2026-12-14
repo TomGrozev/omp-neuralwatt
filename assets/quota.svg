@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1008" height="656" viewBox="0 0 1008 656" role="img" aria-label="The /neuralwatt:quota panel on the Subscription tab: standard plan, 62% of 50 kWh energy quota left, 61% of today's free energy left" xml:space="preserve">
+<title>The /neuralwatt:quota panel on the Subscription tab: standard plan, 62% of 50 kWh energy quota left, 61% of today's free energy left</title>
+<defs>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#000" flood-opacity="0.28"/></filter>
+<pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="1.4" height="1.4" fill="#46546B"/><rect x="2" y="2" width="1.4" height="1.4" fill="#46546B"/></pattern>
+<clipPath id="win"><rect x="24" y="24" width="960" height="608" rx="12"/></clipPath>
+</defs>
+<style>
+text{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;font-size:14px;fill:#DCE3EC}
+.muted{fill:#93A1B5}.dim{fill:#6B7A90}.accent{fill:#6FD3E8}.b{font-weight:700}
+.ok{fill:#9BE36B}.warn{fill:#F0B35A}.title{font-size:12.5px;fill:#6B7A90}
+</style>
+<rect x="24" y="24" width="960" height="608" rx="12" fill="#101826" filter="url(#shadow)"/>
+<g clip-path="url(#win)">
+<rect x="24" y="24" width="960" height="36" fill="#161F2E"/>
+<line x1="24" y1="59.5" x2="984" y2="59.5" stroke="#2C3850"/>
+<circle cx="44" cy="42" r="5.5" fill="#3A475E"/><circle cx="62" cy="42" r="5.5" fill="#3A475E"/><circle cx="80" cy="42" r="5.5" fill="#3A475E"/>
+<text x="504" y="46.5" text-anchor="middle" class="title">omp · /neuralwatt:quota</text>
+<line x1="44" y1="86.5" x2="964" y2="86.5" stroke="#2C3850" stroke-width="1"/>
+<text x="52.4" y="111" class="accent b">Neuralwatt API Quota</text>
+<rect x="60.8" y="136" width="117.6" height="20" rx="3" fill="#1F2C42"/>
+<text x="69.2" y="151" class="accent b">Subscription</text>
+<text x="203.6" y="151" class="dim">Credits</text>
+<text x="296" y="151" class="dim">Usage &amp; Key</text>
+<text x="422" y="151" class="dim">History</text>
+<text x="60.8" y="191" class="accent b">Plan</text>
+<text x="60.8" y="211" class="dim">Name</text>
+<text x="186.8" y="211">standard</text>
+<text x="60.8" y="231" class="dim">Status</text>
+<text x="186.8" y="231">active</text>
+<text x="60.8" y="251" class="dim">Billing</text>
+<text x="186.8" y="251">month</text>
+<text x="60.8" y="271" class="dim">Auto-renew</text>
+<text x="186.8" y="271">yes</text>
+<text x="60.8" y="311" class="accent b">Energy Quota</text>
+<rect x="60.8" y="317" width="210" height="18" fill="#9BE36B"/><rect x="270.8" y="317" width="126" height="18" fill="url(#shade)"/>
+<text x="405.2" y="331" class="ok">62%</text>
+<text x="60.8" y="351" class="dim">Remaining</text>
+<text x="186.8" y="351">31.00 kWh of 50.00 kWh</text>
+<text x="60.8" y="371" class="dim">Used</text>
+<text x="186.8" y="371">19.00 kWh</text>
+<text x="60.8" y="411" class="accent b">Daily Free Energy</text>
+<rect x="60.8" y="417" width="201.6" height="18" fill="#9BE36B"/><rect x="262.4" y="417" width="134.4" height="18" fill="url(#shade)"/>
+<text x="405.2" y="431" class="ok">61%</text>
+<text x="60.8" y="451" class="dim">Remaining</text>
+<text x="186.8" y="451">1.22 kWh of 2.00 kWh</text>
+<text x="60.8" y="471" class="dim">Resets</text>
+<text x="186.8" y="471">02:00 local (4h 12m until reset)</text>
+<text x="60.8" y="511" class="accent b">Billing Period</text>
+<text x="60.8" y="531" class="dim">Start</text>
+<text x="186.8" y="531">2026-12-01</text>
+<text x="60.8" y="551" class="dim">End</text>
+<text x="186.8" y="551">2027-01-01</text>
+<text x="60.8" y="591" class="dim">r refresh  q/Esc close  Tab/Shift+Tab switch tab</text>
+<line x1="44" y1="606.5" x2="964" y2="606.5" stroke="#2C3850" stroke-width="1"/>
+</g>
+<rect x="24.5" y="24.5" width="959" height="607" rx="11.5" fill="none" stroke="#2C3850"/>
+</svg>
