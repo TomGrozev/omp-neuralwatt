@@ -1,7 +1,18 @@
 import type { ExtensionTheme } from "@oh-my-pi/pi-coding-agent";
 import { truncate } from "@oh-my-pi/pi-tui/text/width";
+import { currentSettings } from "../../../src/config/settings";
 import type { NeuralwattQuotas } from "../../../src/types/quota-api";
-import { freeEnergyPeriodKwh } from "../free-energy-history";
+import {
+  freeEnergyPeriodKwh,
+  readFreeEnergyDays,
+} from "../free-energy-history";
+import {
+  buildHistorySeries,
+  type HistoryDay,
+  hasTrackedDays,
+  todayUtcDay,
+} from "./free-energy-history-chart";
+import { renderHistoryTab } from "./history-tab";
 import {
   renderCreditsTab,
   renderSubscriptionTab,
@@ -27,6 +38,7 @@ export class QuotasComponent {
   private frame = 0;
   private frames: readonly string[];
   private activeTab = 0;
+  private historySeries: HistoryDay[] = [];
 
   constructor(
     theme: ExtensionTheme,
@@ -70,15 +82,27 @@ export class QuotasComponent {
       this.activeTab = 0;
     }
     this.state = state;
+    // The command records today's usage before this state arrives, so one read
+    // per load keeps the chart fresh without touching disk on every render.
+    this.historySeries =
+      state.type === "loaded"
+        ? buildHistorySeries(readFreeEnergyDays(), todayUtcDay())
+        : [];
   }
 
   /** Build the list of active tab labels. */
   private tabs(): string[] {
-    const hasSub =
-      this.state.type === "loaded" && this.state.quotas.subscription !== null;
-    return hasSub
+    const quotas = this.state.type === "loaded" ? this.state.quotas : undefined;
+    const tabs = quotas?.subscription
       ? ["Subscription", "Credits", "Usage & Key"]
       : ["Credits", "Usage & Key"];
+    if (
+      currentSettings().visuals.quotaHistoryTab &&
+      hasTrackedDays(this.historySeries)
+    ) {
+      tabs.push("History");
+    }
+    return tabs;
   }
 
   handleInput(data: string): void {
@@ -207,6 +231,15 @@ export class QuotasComponent {
       }
       if (label === "Credits") {
         return renderCreditsTab(quotas, contentWidth, maxWidth, this.theme);
+      }
+      if (label === "History") {
+        return renderHistoryTab(
+          this.historySeries,
+          quotas.daily_free_energy?.kwh_included ?? 0,
+          contentWidth,
+          maxWidth,
+          this.theme,
+        );
       }
       // "Usage & Key"
       return renderUsageKeyTab(

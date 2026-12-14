@@ -16,11 +16,11 @@ export type FlexModeResult =
     }
   | { status: "switch-failed" };
 
-function isFlexModelId(modelId: string): boolean {
+export function isFlexModelId(modelId: string): boolean {
   return modelId.endsWith(FLEX_MODEL_SUFFIX);
 }
 
-function flexVariantId(modelId: string, enabled?: boolean): string {
+export function flexVariantId(modelId: string, enabled?: boolean): string {
   const turnOn = enabled ?? !isFlexModelId(modelId);
   if (turnOn) {
     return isFlexModelId(modelId) ? modelId : `${modelId}${FLEX_MODEL_SUFFIX}`;
@@ -71,6 +71,31 @@ export function registerFlexModeToggle(pi: ExtensionAPI): void {
     unsubscribe?.();
     unsubscribe = undefined;
   });
+}
+
+export function notifyFlexModeResult(
+  ctx: ExtensionContext,
+  result: FlexModeResult,
+): void {
+  switch (result.status) {
+    case "toggled":
+      ctx.ui.notify(
+        `Neuralwatt: flex mode ${result.enabled ? "enabled" : "disabled"}`,
+        "info",
+      );
+      return;
+    case "unresolved-model":
+      ctx.ui.notify("Neuralwatt: flex mode requires a selected model", "error");
+      return;
+    case "missing-variant":
+      ctx.ui.notify(
+        `Neuralwatt: ${result.variant} variant is unavailable for ${result.modelName}`,
+        "error",
+      );
+      return;
+    case "switch-failed":
+      ctx.ui.notify("Neuralwatt: could not switch models", "error");
+  }
 }
 
 export async function toggleFlexMode(

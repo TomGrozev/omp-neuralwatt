@@ -31,10 +31,14 @@ export function percentFreeEnergyRemaining(
   return Math.round((block.kwh_remaining / block.kwh_included) * 100);
 }
 
-/** True when the block's reset instant has passed without a refresh. */
+/**
+ * True when the block's reset instant has passed or cannot be read: either way
+ * nothing vouches for the allowance being current, so callers hide it.
+ */
 export function isFreeEnergyStale(
   block: Pick<NeuralwattDailyFreeEnergy, "reset_at">,
   now: number = Date.now(),
 ): boolean {
-  return Date.parse(block.reset_at) <= now;
+  const resetAt = Date.parse(block.reset_at);
+  return !Number.isFinite(resetAt) || resetAt <= now;
 }

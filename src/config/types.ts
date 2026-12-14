@@ -34,6 +34,24 @@ export interface ResolvedNeuralwattConfig {
       warningPct: number;
     };
   };
+  visuals: {
+    /** Live session energy in the streaming spinner text. */
+    workingMessage: boolean;
+    /** One-line per-turn energy sparkline widget above the editor. */
+    sparkline: boolean;
+    /** Daily free-energy battery in the footer. */
+    freeEnergyBattery: boolean;
+    /** 30-day free-energy history tab in /neuralwatt:quota. */
+    quotaHistoryTab: boolean;
+    /** Suggest the -flex variant (with a shortcut) when quota runs low. */
+    flexNudge: {
+      enabled: boolean;
+      /** Remaining-percentage threshold that shows the nudge. */
+      thresholdPct: number;
+    };
+    /** Energy/cost summary notification when the session ends. */
+    sessionSummary: boolean;
+  };
 
   provider: {
     api: NeuralwattApi;

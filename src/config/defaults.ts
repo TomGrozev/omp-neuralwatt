@@ -5,13 +5,24 @@ export const DEFAULT_CONFIG: ResolvedNeuralwattConfig = {
   quotaCommand: {
     enabled: true,
   },
-  energyStatus: true,
+  energyStatus: false,
   quotaWarnings: {
     enabled: true,
     freeEnergy: {
       enabled: true,
       warningPct: 20,
     },
+  },
+  visuals: {
+    workingMessage: false,
+    sparkline: true,
+    freeEnergyBattery: true,
+    quotaHistoryTab: true,
+    flexNudge: {
+      enabled: true,
+      thresholdPct: 20,
+    },
+    sessionSummary: true,
   },
   provider: {
     api: "openai-completions",

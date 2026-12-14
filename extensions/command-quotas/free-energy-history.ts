@@ -72,6 +72,11 @@ export function recordFreeEnergyDay(quotas: NeuralwattQuotas): void {
   writeHistory(history);
 }
 
+/** Recorded daily kWh keyed by UTC date (YYYY-MM-DD), as persisted on disk. */
+export function readFreeEnergyDays(): Record<string, number> {
+  return readHistory().days ?? {};
+}
+
 /** Sum the recorded daily free-energy usage across the current billing period. */
 export function freeEnergyPeriodKwh(quotas: NeuralwattQuotas): number {
   const range = currentPeriodRange(quotas);
